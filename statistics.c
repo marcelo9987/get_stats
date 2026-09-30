@@ -30,7 +30,7 @@
 #include "statistics.h"
 
 #define INCLUDE_XML 1
-#define DEBUG 42
+// #define DEBUG 42
 
 static date date_from_filename(const char *filename, const enum_content_type type)
 {
@@ -237,7 +237,7 @@ int create_statistics(year_data *stats)
 
     for (int type = 0; type < CONTENT_TYPE_COUNT; type++)
     {
-        if (!create_year_statistics(&stats->types[type]))
+        if (create_year_statistics(&stats->types[type])==-1)
         {
             return -1;
         }

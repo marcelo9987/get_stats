@@ -13,5 +13,5 @@ add_executable(get_stats
         main.c
         statistics.c
         statistics.h
-        contentType.c
-        contentType.h)
+        contentType.h
+        arguments.c)
