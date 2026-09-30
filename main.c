@@ -64,7 +64,7 @@ int main(int argc, char *argv[])
 
     for (int i = 0; i < number_of_years; i++)
     {
-        if (!(create_statistics(&year_stats[i])))
+        if (create_statistics(&year_stats[i]) ==-1)
         {
             fprintf(stderr, "CRITICAL: Could not create statistics\n");
             return EXIT_FAILURE;
@@ -104,7 +104,7 @@ int main(int argc, char *argv[])
                 continue;
             }
 
-            if (!analyze_dir(directory,
+            if (analyze_dir(directory,
                         &year_stats[year - arguments.begin_year].types[type],
                         type,
                         &(date){
@@ -117,7 +117,7 @@ int main(int argc, char *argv[])
                             .month = arguments.end_month,
                             .day = arguments.end_day
                         },
-                        verbose))
+                        verbose) == -1)
             {
                 fprintf(stderr, "CRITICAL: Could not analyze the directory\n");
                 return EXIT_FAILURE;

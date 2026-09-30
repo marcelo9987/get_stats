@@ -130,7 +130,7 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
 
 
         case ARGP_KEY_END:
-            if (state->arg_num > 5 || state->arg_num == 0)
+            if (state->arg_num > 0)
             {
                 argp_usage(state);
             }
