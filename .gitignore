@@ -1,3 +1,7 @@
+
+#    SPDX-License-Identifier: GPL-3.0-or-later
+#    SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
+
 # ---> C
 # Prerequisites
 *.d
@@ -51,4 +55,6 @@ modules.order
 Module.symvers
 Mkfile.old
 dkms.conf
+
+.idea
 

@@ -5,6 +5,7 @@
     contact@fsfe.org, marcelo.fm@fsfe.org
 
     SPDX-License-Identifier: GPL-3.0-or-later
+    SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
 
 
     This program is free software: you can redistribute it and/or modify
