@@ -15,17 +15,10 @@ A tool for generating statistics by language and date of the articles and news p
 
 - [get_stats](#standard-readme)
     - [Table of Contents](#table-of-contents)
-    - [Background](#background)
-    - [Install](#install)
+    - [Build](#build)
     - [Usage](#usage)
-        - [Generator](#generator)
-    - [Badge](#badge)
-    - [Example READMEs](#example-readmes)
-    - [Related Efforts](#related-efforts)
-    - [Maintainers](#maintainers)
+        - [Options](#options)
     - [Contributing](#contributing)
-        - [Contributors](#contributors)
-    - [License](#license)
 
 
 ## Build
@@ -59,6 +52,6 @@ and then run it with your options.
 
 The utility NEEDS the -d flag to function.
 
-### Contributing
+## Contributing
 All issues, suggestions and upgrades are welcome ;)
 
