@@ -60,5 +60,5 @@ and then run it with your options.
 The utility NEEDS the -d flag to function.
 
 ### Contributing
-All issues, suggestions and upgrades are wellcome ;)
+All issues, suggestions and upgrades are welcome ;)
 
