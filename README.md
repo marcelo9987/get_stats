@@ -2,7 +2,7 @@
 )
 [//]: # (    SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.)
 
-# Standard Readme
+# get_stats
 
 [![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
 [![REUSE status](https://api.reuse.software/badge/git.fsfe.org/marcelo.fm/get_stats/)](https://api.reuse.software/info/git.fsfe.org/marcelo.fm/get_stats/)
@@ -13,7 +13,7 @@ A tool for generating statistics by language and date of the articles and news p
 
 ## Table of Contents
 
-- [get_stats](#standard-readme)
+- [get_stats](#get_stats)
     - [Table of Contents](#table-of-contents)
     - [Build](#build)
     - [Usage](#usage)
