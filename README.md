@@ -40,9 +40,11 @@ and then run it with your options.
 
 -e yyyy-mm-dd: date to stop counting
 
--E : Only scan events
+-E : Scan events
 
--N: Only scan news
+-N: Scan news
+
+note: for scanning both, you can use -E -N or -EN
 
 -v: Display more debug information
 
