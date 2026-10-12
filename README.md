@@ -31,7 +31,7 @@ gcc main.c  languages.h arguments.h languages.c arguments.c statistics.h statist
 ## Usage
 
 To use it, just give it execution rights by using the command ```chmod +x get_stats```
-and then run it with your options.
+and then run it with your options. By default, -d \<DIR\> is needed and if not -E -N are detected, both news and events are printed.
 
 ### Options
 -d : where is the .../fsfe-website/ dir located (note that it MUST end with / )

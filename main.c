@@ -44,7 +44,7 @@ int main(int argc, char *argv[])
         .begin_year = 2001,
         .end_year = 2026,
         .scan_events = 0,
-        .scan_news = 1,
+        .scan_news = 0,
         .verbose = 0
     };
 
@@ -68,6 +68,7 @@ int main(int argc, char *argv[])
         if (create_statistics(&year_stats[i]) ==-1)
         {
             fprintf(stderr, "CRITICAL: Could not create statistics\n");
+            free(year_stats);
             return EXIT_FAILURE;
         }
     }
