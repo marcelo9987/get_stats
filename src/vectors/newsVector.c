@@ -1,0 +1,139 @@
+#include "newsVector.h"
+
+#include <stdlib.h>
+
+struct news_vector
+{
+    NEWS **data;
+    size_t size;
+    size_t capacity;
+};
+
+static int grow(NEWS_VECTOR *vector)
+{
+    size_t new_capacity;
+    if (vector->capacity == 0)
+    {
+        new_capacity = 8;
+    }
+    else
+    {
+        new_capacity = vector->capacity * 2;
+    }
+    if (new_capacity < vector->capacity ||
+        new_capacity > ((size_t)-1) / sizeof(*vector->data))
+    {
+        return 0;
+    }
+
+    NEWS **new_data = realloc(vector->data,
+                              new_capacity * sizeof(*new_data));
+    if (new_data == NULL)
+    {
+        return 0;
+    }
+
+    vector->data = new_data;
+    vector->capacity = new_capacity;
+    return 1;
+}
+
+int news_vector_create(NEWS_VECTOR **out, size_t initial_capacity)
+{
+    if (out == NULL)
+    {
+        return 0;
+    }
+
+    NEWS_VECTOR *vector = malloc(sizeof(*vector));
+    if (vector == NULL)
+    {
+        return 0;
+    }
+
+    vector->data = NULL;
+    vector->size = 0;
+    vector->capacity = 0;
+
+    if (initial_capacity > 0)
+    {
+        if (initial_capacity > ((size_t)-1) / sizeof(*vector->data))
+        {
+            free(vector);
+            return 0;
+        }
+
+        vector->data = malloc(initial_capacity * sizeof(*vector->data));
+        if (vector->data == NULL)
+        {
+            free(vector);
+            return 0;
+        }
+        vector->capacity = initial_capacity;
+    }
+
+    *out = vector;
+    return 1;
+}
+
+void news_vector_destroy(NEWS_VECTOR *vector)
+{
+    if (vector == NULL)
+    {
+        return;
+    }
+
+    for (size_t i = 0; i < vector->size; i++)
+    {
+        news_destroy(vector->data[i]);
+    }
+    free(vector->data);
+    free(vector);
+}
+
+size_t news_vector_size(const NEWS_VECTOR *vector)
+{
+    if (vector == NULL)
+    {
+        return 0;
+    }
+    return vector->size;
+}
+
+int news_vector_push(NEWS_VECTOR *vector, const NEWS *news)
+{
+    if (vector == NULL || news == NULL)
+    {
+        return 0;
+    }
+
+    NEWS *copy = news_clone(news);
+    if (copy == NULL)
+    {
+        return 0;
+    }
+
+    if (vector->size == vector->capacity && !grow(vector))
+    {
+        news_destroy(copy);
+        return 0;
+    }
+
+    vector->data[vector->size++] = copy;
+    return 1;
+}
+
+const NEWS *news_vector_at(const NEWS_VECTOR *vector, size_t index)
+{
+    if (vector == NULL || index >= vector->size)
+    {
+        return NULL;
+    }
+    return vector->data[index];
+}
+
+NEWS *news_vector_clone_at(const NEWS_VECTOR *vector, size_t index)
+{
+    const NEWS *news = news_vector_at(vector, index);
+    return news_clone(news);
+}
