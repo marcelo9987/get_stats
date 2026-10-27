@@ -149,6 +149,10 @@ void parse_arguments(const int argc, char **argv, struct arguments *arguments)
     static struct argp argp = {.options = options, .parser = parse_options,.args_doc = args_docs,.doc = doc};
 
     argp_parse(&argp, argc, argv, 0, 0, arguments);
-
+    if (arguments->scan_events == 0 && arguments->scan_news == 0)
+    {
+        arguments->scan_events = 1;
+        arguments->scan_news = 1;
+    }
 
 }
