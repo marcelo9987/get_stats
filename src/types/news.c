@@ -6,7 +6,7 @@
 
 struct news
 {
-    int year;
+    date *date;
     char *author;
     char **translators;
     size_t translators_count;
@@ -91,7 +91,7 @@ NEWS *news_create(void)
         return NULL;
     }
 
-    news->year = 0;
+    news->date = NULL;
     news->author = NULL;
     news->translators = NULL;
     news->translators_count = 0;
@@ -108,6 +108,7 @@ void news_clear(NEWS *news)
     }
 
     free(news->author);
+    free(news->date);
     free_strings(news->translators, news->translators_count);
     free_strings(news->tags, news->tags_count);
     memset(news, 0, sizeof(*news));
@@ -123,20 +124,25 @@ void news_destroy(NEWS *news)
 }
 
 int news_populate(NEWS *news,
-                  int year,
+                  date *_date,
                   const char *author,
                   const char *const *translators,
                   size_t translators_count,
                   const char *const *tags,
                   size_t tags_count)
 {
-    if (news == NULL || author == NULL)
+    if (news == NULL || _date == NULL || author == NULL)
     {
         return 0;
     }
 
     NEWS temporary = {0};
-    temporary.year = year;
+    temporary.date = malloc(sizeof(*temporary.date));
+    if (temporary.date == NULL)
+    {
+        return 0;
+    }
+    *temporary.date = *_date;
     temporary.author = duplicate_string(author);
 
     if (temporary.author == NULL)
@@ -178,7 +184,16 @@ NEWS *news_clone(const NEWS *source)
         return NULL;
     }
 
-    copy->year = source->year;
+    if (source->date != NULL)
+    {
+        copy->date = malloc(sizeof(*copy->date));
+        if (copy->date == NULL)
+        {
+            news_destroy(copy);
+            return NULL;
+        }
+        *copy->date = *source->date;
+    }
     copy->author = duplicate_string(source->author);
     if ((source->author != NULL && copy->author == NULL) ||
         !duplicate_strings(&copy->translators,
@@ -196,13 +211,20 @@ NEWS *news_clone(const NEWS *source)
     return copy;
 }
 
-int news_set_year(NEWS *news, int year)
+int news_set_date(NEWS *news, date *new_date)
 {
-    if (news == NULL)
+    if (news == NULL || new_date == NULL)
     {
         return 0;
     }
-    news->year = year;
+    date *date_copy = malloc(sizeof(*date_copy));
+    if (date_copy == NULL)
+    {
+        return 0;
+    }
+    *date_copy = *new_date;
+    free(news->date);
+    news->date = date_copy;
     return 1;
 }
 
@@ -295,14 +317,13 @@ int news_add_tag(NEWS *news, const char *tag)
     return add_string(&news->tags, &news->tags_count, tag);
 }
 
-int news_get_year(const NEWS *news, int *year)
+date news_get_date(const NEWS *news)
 {
-    if (news == NULL || year == NULL)
+    if (news == NULL || news->date == NULL)
     {
-        return 0;
+        return (date){.year = 0, .month = 0, .day = 0};
     }
-    *year = news->year;
-    return 1;
+    return *news->date;
 }
 
 const char *news_get_author(const NEWS *news)
@@ -357,7 +378,8 @@ int news_print(const NEWS *news, FILE *output)
         return 0;
     }
 
-    fprintf(output, "Year: %d\n", news->year);
+    fprintf(output, "Date: %04d-%02d-%02d\n",
+            news->date->year, news->date->month, news->date->day);
     fprintf(output, "Author: %s\n", news->author);
     fprintf(output, "Translators:");
 

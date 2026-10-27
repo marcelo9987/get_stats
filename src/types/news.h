@@ -26,6 +26,8 @@
 #include <stddef.h>
 #include <stdio.h>
 
+#include "date.h"
+
 typedef struct news NEWS;
 
 NEWS *news_create(void);
@@ -34,18 +36,18 @@ void news_destroy(NEWS *news);
 void news_clear(NEWS *news);
 
 int news_populate(NEWS *news,
-                  int year,
+                  date *_date,
                   const char *author,
                   const char *const *translators,
                   size_t translators_count,
                   const char *const *tags,
                   size_t tags_count);
-int news_set_year(NEWS *news, int year);
+int news_set_date(NEWS *news, date *date);
 int news_set_author(NEWS *news, const char *author);
 int news_add_translator(NEWS *news, const char *translator);
 int news_add_tag(NEWS *news, const char *tag);
 
-int news_get_year(const NEWS *news, int *year);
+date news_get_date(const NEWS *news);
 const char *news_get_author(const NEWS *news);
 size_t news_get_translator_count(const NEWS *news);
 const char *news_get_translator(const NEWS *news, size_t index);

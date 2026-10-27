@@ -25,6 +25,7 @@
 
 #include <stdlib.h>
 
+// ReSharper disable once CppClassNeverUsed
 struct event_vector
 {
     EVENT **data;

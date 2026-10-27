@@ -26,12 +26,17 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "statistics.h"
+
+// ReSharper disable once CppClassNeverUsed
 struct event
 {
-    int year;
-    char *series;
-    char *country;
-    char *city;
+    size_t identifier;
+    date * date;
+    char * series;
+    char * country;
+    char * city;
+    language *language;
     char **tags;
     size_t tags_count;
 };
@@ -44,7 +49,7 @@ static char *duplicate_string(const char *value)
     }
 
     const size_t length = strlen(value) + 1;
-    char *copy = (char *) malloc(length);
+    char *       copy   = (char *) malloc(length);
     if (copy != NULL)
     {
         memcpy(copy, value, length);
@@ -66,9 +71,7 @@ static void free_strings(char **strings, size_t count)
     free(strings);
 }
 
-static int duplicate_strings(char ***out,
-                              const char *const *source,
-                              size_t count)
+static int duplicate_strings(char ***out, const char *const *source, size_t count)
 {
     if (out == NULL || (count > 0 && source == NULL))
     {
@@ -81,7 +84,7 @@ static int duplicate_strings(char ***out,
         return 1;
     }
 
-    if (count > ((size_t)-1) / sizeof(**out))
+    if (count > ((size_t) -1) / sizeof(**out))
     {
         return 0;
     }
@@ -114,15 +117,19 @@ EVENT *event_create(void)
         return NULL;
     }
 
-    event->year = 0;
-    event->series = NULL;
-    event->country = NULL;
-    event->city = NULL;
-    event->tags = NULL;
+    event->identifier = -1;
+    event->date       = NULL;
+    event->series     = NULL;
+    event->country    = NULL;
+    event->city       = NULL;
+    event->tags       = NULL;
     event->tags_count = 0;
     return event;
 }
 
+/*
+ * Precondition: event is not NULL and has been initialized with event_create + event_populate.
+ */
 void event_clear(EVENT *event)
 {
     if (event == NULL)
@@ -130,6 +137,7 @@ void event_clear(EVENT *event)
         return;
     }
 
+    free(event->date);
     free(event->series);
     free(event->country);
     free(event->city);
@@ -146,24 +154,34 @@ void event_destroy(EVENT *event)
     }
 }
 
-int event_populate(EVENT *event,
-                   int year,
-                   const char *series,
-                   const char *country,
-                   const char *city,
+int event_populate(EVENT *            event,
+                   date *             _date,
+                   const char *       series,
+                   const char *       country,
+                   const char *       city,
                    const char *const *tags,
-                   size_t tags_count)
+                   size_t             tags_count,
+                   size_t           identifier)
 {
-    if (event == NULL || series == NULL || country == NULL || city == NULL)
+    if (event == NULL || series == NULL || country == NULL || city == NULL || _date == NULL)
     {
         return 0;
     }
 
-    EVENT temporary = {0};
-    temporary.year = year;
-    temporary.series = duplicate_string(series);
+    date *date_copy = malloc(sizeof(*date_copy));
+    if (date_copy == NULL)
+    {
+        return 0;
+    }
+    *date_copy = *_date;
+
+
+
+    EVENT temporary   = {0};
+    temporary.date    = date_copy;
+    temporary.series  = duplicate_string(series);
     temporary.country = duplicate_string(country);
-    temporary.city = duplicate_string(city);
+    temporary.city    = duplicate_string(city);
 
     if (temporary.series == NULL || temporary.country == NULL ||
         temporary.city == NULL)
@@ -178,10 +196,14 @@ int event_populate(EVENT *event,
         return 0;
     }
     temporary.tags_count = tags_count;
+
+    temporary.identifier = identifier;
+
     event_clear(event);
     *event = temporary;
     return 1;
 }
+
 
 EVENT *event_clone(const EVENT *source)
 {
@@ -197,32 +219,54 @@ EVENT *event_clone(const EVENT *source)
         return NULL;
     }
 
-    copy->year = source->year;
-    copy->series = duplicate_string(source->series);
+    date *date_copy = NULL;
+    if (source->date != NULL)
+    {
+        date_copy = malloc(sizeof(*date_copy));
+        if (date_copy == NULL)
+        {
+            event_destroy(copy);
+            return NULL;
+        }
+        *date_copy = *source->date;
+    }
+
+    copy->date    = date_copy;
+    copy->series  = duplicate_string(source->series);
     copy->country = duplicate_string(source->country);
-    copy->city = duplicate_string(source->city);
+    copy->city    = duplicate_string(source->city);
     if ((source->series != NULL && copy->series == NULL) ||
         (source->country != NULL && copy->country == NULL) ||
         (source->city != NULL && copy->city == NULL) ||
         !duplicate_strings(&copy->tags,
-                           (const char *const *)source->tags,
+                           (const char *const *) source->tags,
                            source->tags_count))
     {
         event_destroy(copy);
         return NULL;
     }
     copy->tags_count = source->tags_count;
+    copy->identifier = source->identifier;
+
     return copy;
 }
 
-int event_set_year(EVENT *event, int year)
+int event_set_date(EVENT *event, date *new_date)
 {
-    if (event == NULL)
+    if (event == NULL || new_date == NULL)
     {
         return 0;
     }
 
-    event->year = year;
+    date *date_copy = malloc(sizeof(*date_copy));
+    if (date_copy == NULL)
+    {
+        return 0;
+    }
+
+    *date_copy = *new_date;
+    free(event->date);
+    event->date = date_copy;
     return 1;
 }
 
@@ -248,7 +292,7 @@ static const char *display_string(const char *value)
 {
     if (value == NULL)
     {
-        return "(unset)";
+        return "(unset) NOTICE: FAULTY FILE!! Please check the XML file for missing or empty fields.";
     }
     return value;
 }
@@ -286,7 +330,7 @@ int event_set_city(EVENT *event, const char *city)
 int event_add_tag(EVENT *event, const char *tag)
 {
     if (event == NULL || tag == NULL ||
-        event->tags_count == ((size_t)-1) / sizeof(*event->tags))
+        event->tags_count == ((size_t) -1) / sizeof(*event->tags))
     {
         return 0;
     }
@@ -306,19 +350,19 @@ int event_add_tag(EVENT *event, const char *tag)
     }
 
     new_tags[event->tags_count] = copy;
-    event->tags = new_tags;
+    event->tags                 = new_tags;
     event->tags_count++;
     return 1;
 }
 
-int event_get_year(const EVENT *event, int *year)
+date event_get_date(const EVENT *event)
 {
-    if (event == NULL || year == NULL)
+    if (event == NULL || event->date == NULL)
     {
-        return 0;
+        return (date){.year = 0,.month = 0,.day = 0};
     }
-    *year = event->year;
-    return 1;
+
+    return *(event->date);
 }
 
 const char *event_get_series(const EVENT *event)
@@ -366,14 +410,23 @@ const char *event_get_tag(const EVENT *event, size_t index)
     return event->tags[index];
 }
 
+size_t event_get_identifier(const EVENT *event)
+{
+    if (event == NULL)
+    {
+        return 0;
+    }
+    return event->identifier;
+}
+
 int event_print(const EVENT *event, FILE *output)
 {
     if (event == NULL || output == NULL)
     {
         return 0;
     }
-
-    fprintf(output, "Year: %d\n", event->year);
+    fprintf(output, "Date: %04d-%02d-%02d\n", event->date->year, event->date->month, event->date->day);
+    fprintf(output, "Identifier: %zu\n", event->identifier);
     fprintf(output, "Series: %s\n", display_string(event->series));
     fprintf(output, "Country: %s\n", display_string(event->country));
     fprintf(output, "City: %s\n", display_string(event->city));
@@ -382,6 +435,10 @@ int event_print(const EVENT *event, FILE *output)
     for (size_t i = 0; i < event->tags_count; i++)
     {
         fprintf(output, " %s", display_string(event->tags[i]));
+        if (i < event->tags_count - 1)
+        {
+            fprintf(output, ",");
+        }
     }
     fprintf(output, "\n");
 
