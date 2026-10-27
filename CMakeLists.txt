@@ -6,6 +6,16 @@ project(get_stats C)
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
 
+find_package(LibXml2 REQUIRED)
+
+if(NOT LIBXML2_INCLUDE_DIRS)
+    message(FATAL_ERROR "LIBXML2_INCLUDE_DIRS not set. Check your installation.")
+endif()
+
+if(NOT LIBXML2_LIBRARIES)
+    message(FATAL_ERROR "LIBXML2_LIBRARIES not set. Check your installation.")
+endif()
+
 add_executable(get_stats
         src/arguments.c
         src/languages.c
@@ -14,7 +24,9 @@ add_executable(get_stats
         src/vectors/eventVector.c
         src/vectors/newsVector.c
         src/types/event.c
-        src/types/news.c)
+        src/types/news.c
+        src/processing/data_extraction.c
+        src/processing/data_extraction.h)
 
 target_include_directories(get_stats PRIVATE . src)
 
@@ -27,6 +39,7 @@ add_executable(data_structures_test
         src/vectors/eventVector.c
         src/vectors/newsVector.c)
 
+target_link_libraries(get_stats PRIVATE LibXml2::LibXml2)
 target_include_directories(data_structures_test PRIVATE src)
 target_compile_options(data_structures_test PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME data_structures COMMAND data_structures_test)

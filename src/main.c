@@ -1,234 +1,173 @@
+/*
+   get_stats
+     Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
+     contact@fsfe.org, marcelo.fm@fsfe.org
+
+     SPDX-License-Identifier: GPL-3.0-or-later
+     SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
+
+
+     This program is free software: you can redistribute it and/or modify
+     it under the terms of the GNU General Public License as published by
+     the Free Software Foundation, either version 3 of the License, or
+     (at your option) any later version.
+
+     This program is distributed in the hope that it will be useful,
+     but WITHOUT ANY WARRANTY; without even the implied warranty of
+     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+     GNU General Public License for more details.
+
+     You should have received a copy of the GNU General Public License
+     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+// main.c
+// #define DEBUG 42 // Enable debug mode
+
+#include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+#include <linux/limits.h>
 
-#include "types/event.h"
-#include "types/news.h"
-#include "vectors/eventVector.h"
-#include "vectors/newsVector.h"
+#include "arguments.h"
+#include "processing/data_extraction.h"
 
-typedef struct
+#define NEWS_STRING "fsfe.org/news/"
+#define EVENTS_STRING "fsfe.org/events/"
+
+static int date_range_is_valid(const struct arguments *arguments)
 {
-    int year;
-    const char *series;
-    const char *country;
-    const char *city;
-    const char *const *tags;
-    size_t tags_count;
-} simulated_event_data;
-
-typedef struct
-{
-    int year;
-    const char *author;
-    const char *const *translators;
-    size_t translators_count;
-    const char *const *tags;
-    size_t tags_count;
-} simulated_news_data;
-
-static int process_simulated_event(EVENT_VECTOR *events,
-                                    const simulated_event_data *data)
-{
-    EVENT *event = NULL;
-    int result = 0;
-
-    if (events == NULL || data == NULL)
+    if (arguments->end_year < arguments->begin_year)
     {
         return 0;
     }
 
-    event = event_create();
-    if (event == NULL)
+    if (arguments->end_year == arguments->begin_year
+        && arguments->begin_month != 0
+        && arguments->end_month != 0
+        && arguments->end_month < arguments->begin_month)
     {
         return 0;
     }
 
-    if (!event_populate(event,
-                        data->year,
-                        data->series,
-                        data->country,
-                        data->city,
-                        data->tags,
-                        data->tags_count))
+    if (arguments->end_year == arguments->begin_year
+        && arguments->begin_month != 0
+        && arguments->end_month == arguments->begin_month
+        && arguments->begin_day != 0
+        && arguments->end_day != 0
+        && arguments->end_day < arguments->begin_day)
     {
-        event_destroy(event);
         return 0;
     }
 
-    result = event_vector_push(events, event);
-    event_destroy(event);
-    return result;
+    return 1;
 }
 
-static int process_simulated_news(NEWS_VECTOR *news_items,
-                                  const simulated_news_data *data)
+int main(int argc, char *argv[])
 {
-    NEWS *news = NULL;
-    int result = 0;
-
-    if (news_items == NULL || data == NULL)
-    {
-        return 0;
-    }
-
-    news = news_create();
-    if (news == NULL)
-    {
-        return 0;
-    }
-
-    if (!news_populate(news,
-                       data->year,
-                       data->author,
-                       data->translators,
-                       data->translators_count,
-                       data->tags,
-                       data->tags_count))
-    {
-        news_destroy(news);
-        return 0;
-    }
-
-    result = news_vector_push(news_items, news);
-    news_destroy(news);
-    return result;
-}
-
-int main(void)
-{
-    const char *first_tags[] = {"conference", "free-software"};
-    const char *second_tags[] = {"workshop", "community"};
-    const char *third_tags[] = {"meeting"};
-    const char *first_translators[] = {"Alice"};
-    const char *second_translators[] = {"Bob", "Carol"};
-    const char *third_translators[] = {"Diana"};
-    const simulated_event_data input[] = {
-        {
-            .year = 2026,
-            .series = "FOSDEM",
-            .country = "Belgium",
-            .city = "Brussels",
-            .tags = first_tags,
-            .tags_count = 2
-        },
-        {
-            .year = 2025,
-            .series = "Libre Software Meeting",
-            .country = "France",
-            .city = "Paris",
-            .tags = second_tags,
-            .tags_count = 2
-        },
-        {
-            .year = 2024,
-            .series = "Community meeting",
-            .country = "Germany",
-            .city = "Berlin",
-            .tags = third_tags,
-            .tags_count = 1
-        }
+    struct arguments arguments = {
+        .directory = NULL,
+        .begin_year = 2001,
+        .end_year = 2026,
+        .end_month = 12,
+        .end_day = 30,
+        .scan_events = 0,
+        .scan_news = 0,
+        .verbose = 0
     };
-    const simulated_news_data news_input[] = {
-        {
-            .year = 2026,
-            .author = "Alice",
-            .translators = first_translators,
-            .translators_count = 1,
-            .tags = first_tags,
-            .tags_count = 2
-        },
-        {
-            .year = 2025,
-            .author = "Bob",
-            .translators = second_translators,
-            .translators_count = 2,
-            .tags = second_tags,
-            .tags_count = 2
-        },
-        {
-            .year = 2024,
-            .author = "Carol",
-            .translators = third_translators,
-            .translators_count = 1,
-            .tags = third_tags,
-            .tags_count = 1
-        }
-    };
-    const size_t input_count = sizeof(input) / sizeof(input[0]);
-    const size_t news_input_count = sizeof(news_input) / sizeof(news_input[0]);
-    EVENT_VECTOR *events = NULL;
-    NEWS_VECTOR *news_items = NULL;
 
-    if (!event_vector_create(&events, 0) ||
-        !news_vector_create(&news_items, 0))
+    parse_arguments(argc, argv, &arguments);
+
+    if (arguments.directory == NULL)
     {
-        fprintf(stderr, "Could not create data vectors\n");
-        event_vector_destroy(events);
-        news_vector_destroy(news_items);
+        fprintf(stderr, "A directory is required\n");
         return EXIT_FAILURE;
     }
 
-    for (size_t input_index = 0; input_index < input_count; input_index++)
+    if (!date_range_is_valid(&arguments))
     {
-        if (!process_simulated_event(events, &input[input_index]))
+        fprintf(stderr, "End date must not be before begin date\n");
+        return EXIT_FAILURE;
+    }
+
+    const int verbose = arguments.verbose;
+
+#ifdef DEBUG
+    fprintf(stdout, "[DEBUG] start: %d-%02d-%02d, end: %d-%02d-%02d \n",
+            arguments.begin_year, arguments.begin_month, arguments.begin_day,
+            arguments.end_year, arguments.end_month, arguments.end_day);
+#endif
+
+    char buf[PATH_MAX];
+
+    const int  number_of_years = arguments.end_year - arguments.begin_year + 1;
+    // year_data *year_stats      = malloc(sizeof(year_data) * number_of_years);
+    // if (year_stats == NULL)
+    // {
+        // fprintf(stderr, "CRITICAL: Could not allocate statistics\n");
+        // return EXIT_FAILURE;
+    // }
+
+    /*
+    for (int i = 0; i < number_of_years; i++)
+    {
+        if (create_statistics(&year_stats[i]) ==-1)
         {
-            fprintf(stderr, "Could not process simulated event %zu\n",
-                    input_index + 1);
-            event_vector_destroy(events);
-            news_vector_destroy(news_items);
+            fprintf(stderr, "CRITICAL: Could not create statistics\n");
+            free(year_stats);
             return EXIT_FAILURE;
+        }
+    }*/
+
+    for (int year = arguments.begin_year; year <= arguments.end_year; year++)
+    {
+        for (int type = 1; type < CONTENT_TYPE_COUNT; type++)
+        {
+            const char *subdirs[CONTENT_TYPE_COUNT] = {NEWS_STRING, EVENTS_STRING};
+            if ((type == NEWS && !arguments.scan_news) || (type == EVENTS && !arguments.scan_events))
+            {
+                continue;
+            }
+
+            const int n = snprintf(buf, sizeof buf, "%s%s%d", arguments.directory, subdirs[type], year);
+
+#ifdef DEBUG
+            fprintf(stdout, "[DEBUG] Scanning directory: %s\n", buf);
+#endif
+            if (n < 0 || (size_t) n >= sizeof buf)
+            {
+                fprintf(stderr, "Pathname too long\n");
+                return EXIT_FAILURE;
+            }
+
+
+
+            if (analyze_dir(buf,
+                        type,
+                        &(date){
+                            .year = arguments.begin_year,
+                            .month = arguments.begin_month,
+                            .day = arguments.begin_day
+                        },
+                        &(date){
+                            .year = arguments.end_year,
+                            .month = arguments.end_month,
+                            .day = arguments.end_day
+                        },
+                        verbose) == -1)
+            {
+                fprintf(stderr, "CRITICAL: Could not analyze the directory\n");
+                return EXIT_FAILURE;
+                // continue;
+            }
+
         }
     }
 
-    for (size_t input_index = 0;
-         input_index < news_input_count;
-         input_index++)
-    {
-        if (!process_simulated_news(news_items, &news_input[input_index]))
-        {
-            fprintf(stderr, "Could not process simulated news %zu\n",
-                    input_index + 1);
-            event_vector_destroy(events);
-            news_vector_destroy(news_items);
-            return EXIT_FAILURE;
-        }
-    }
+    // print_stats(arguments.begin_year, arguments.scan_news, arguments.scan_events, number_of_years, year_stats);
 
-    printf("Processed events: %zu\n\n", event_vector_size(events));
+    // free(year_stats);
 
-    for (size_t event_index = 0;
-         event_index < event_vector_size(events);
-         event_index++)
-    {
-        printf("Event %zu:\n", event_index + 1);
-        if (!event_print(event_vector_at(events, event_index), stdout))
-        {
-            fprintf(stderr, "Could not print event %zu\n", event_index + 1);
-            event_vector_destroy(events);
-            news_vector_destroy(news_items);
-            return EXIT_FAILURE;
-        }
-        printf("\n");
-    }
-
-    printf("Processed news: %zu\n\n", news_vector_size(news_items));
-
-    for (size_t news_index = 0;
-         news_index < news_vector_size(news_items);
-         news_index++)
-    {
-        printf("News %zu:\n", news_index + 1);
-        if (!news_print(news_vector_at(news_items, news_index), stdout))
-        {
-            fprintf(stderr, "Could not print news %zu\n", news_index + 1);
-            event_vector_destroy(events);
-            news_vector_destroy(news_items);
-            return EXIT_FAILURE;
-        }
-        printf("\n");
-    }
-
-    event_vector_destroy(events);
-    news_vector_destroy(news_items);
     return EXIT_SUCCESS;
 }
