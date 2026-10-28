@@ -2,8 +2,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../src/types/event.h"
-#include "../src/types/news.h"
+#include "../src/types/basic/event.h"
+#include "../src/types/basic/news.h"
 #include "../src/vectors/eventVector.h"
 #include "../src/vectors/newsVector.h"
 

@@ -31,6 +31,7 @@
 #include <linux/limits.h>
 
 #include "arguments.h"
+#include "logging/logger.h"
 #include "processing/data_extraction.h"
 
 #define NEWS_STRING "fsfe.org/news/"
@@ -125,7 +126,7 @@ int main(int argc, char *argv[])
         for (int type = 1; type < CONTENT_TYPE_COUNT; type++)
         {
             const char *subdirs[CONTENT_TYPE_COUNT] = {NEWS_STRING, EVENTS_STRING};
-            if ((type == NEWS && !arguments.scan_news) || (type == EVENTS && !arguments.scan_events))
+            if ((type == CONTENT_NEWS && !arguments.scan_news) || (type == CONTENT_EVENTS && !arguments.scan_events))
             {
                 continue;
             }

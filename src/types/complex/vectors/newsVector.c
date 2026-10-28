@@ -2,6 +2,8 @@
 
 #include <stdlib.h>
 
+#include "types/basic/news.h"
+
 // ReSharper disable once CppClassNeverUsed
 struct news_vector
 {

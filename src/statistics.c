@@ -40,7 +40,7 @@ static date date_from_filename(const char *filename, const enum_content_type typ
     {
         return file_date;
     }
-    const char *format_string = (type == NEWS) ? "news-%4d%2d%2d-" : "event-%4d%2d%2d-";
+    const char *format_string = (type == CONTENT_NEWS) ? "news-%4d%2d%2d-" : "event-%4d%2d%2d-";
     if (sscanf(filename, format_string, &file_date.year, &file_date.month, &file_date.day) != 3)
     {
         file_date = (date){0};
@@ -115,7 +115,7 @@ static int create_year_statistics(year_statistics *stats)
     return 0;
 }
 
-int analyze_dir(DIR *dir, year_statistics *stats, const enum_content_type type, const date *begin, const date *end, const int verbose)
+static int analyze_dir(DIR *dir, year_statistics *stats, const enum_content_type type, const date *begin, const date *end, const int verbose)
 {
     errno = 0;
 #ifdef DEBUG
@@ -255,16 +255,16 @@ void print_stats(const int begin_year, const int print_news, const int print_eve
 
         fprintf(stdout, "\nYear: %d\n", year);
 
-        if (print_news && year_stats[i].types[NEWS].total.file_count > 0)
+        if (print_news && year_stats[i].types[CONTENT_NEWS].total.file_count > 0)
         {
             fprintf(stdout, "\tNews: %d files\n",
-                    year_stats[i].types[NEWS].total.file_count);
+                    year_stats[i].types[CONTENT_NEWS].total.file_count);
             for (int language = 0; language < LANG_COUNT; language++)
             {
-                const int count = year_stats[i].types[NEWS].total.languages[language].file_count;
+                const int count = year_stats[i].types[CONTENT_NEWS].total.languages[language].file_count;
 
-                total_stats[NEWS].file_count                     += count;
-                total_stats[NEWS].languages[language].file_count += count;
+                total_stats[CONTENT_NEWS].file_count                     += count;
+                total_stats[CONTENT_NEWS].languages[language].file_count += count;
                 if (count == 0)
                 {
                     continue;
@@ -274,16 +274,16 @@ void print_stats(const int begin_year, const int print_news, const int print_eve
             }
         }
 
-        if (print_events && year_stats[i].types[EVENTS].total.file_count > 0)
+        if (print_events && year_stats[i].types[CONTENT_EVENTS].total.file_count > 0)
         {
             fprintf(stdout, "\tEvents: %d files\n",
-                    year_stats[i].types[EVENTS].total.file_count);
+                    year_stats[i].types[CONTENT_EVENTS].total.file_count);
             for (int language = 0; language < LANG_COUNT; language++)
             {
-                const int count = year_stats[i].types[EVENTS].total.languages[language].file_count;
+                const int count = year_stats[i].types[CONTENT_EVENTS].total.languages[language].file_count;
 
-                total_stats[EVENTS].file_count                     += count;
-                total_stats[EVENTS].languages[language].file_count += count;
+                total_stats[CONTENT_EVENTS].file_count                     += count;
+                total_stats[CONTENT_EVENTS].languages[language].file_count += count;
                 if (count == 0)
                 {
                     continue;
@@ -295,12 +295,12 @@ void print_stats(const int begin_year, const int print_news, const int print_eve
     }
 
     // print total statistics
-    if (print_news && total_stats[NEWS].file_count > 0)
+    if (print_news && total_stats[CONTENT_NEWS].file_count > 0)
     {
-        fprintf(stdout, "\nTotal News: %d files\n", total_stats[NEWS].file_count);
+        fprintf(stdout, "\nTotal News: %d files\n", total_stats[CONTENT_NEWS].file_count);
         for (int language = 0; language < LANG_COUNT; language++)
         {
-            const int count = total_stats[NEWS].languages[language].file_count;
+            const int count = total_stats[CONTENT_NEWS].languages[language].file_count;
             if (count == 0)
             {
                 continue;
@@ -309,12 +309,12 @@ void print_stats(const int begin_year, const int print_news, const int print_eve
         }
     }
 
-    if (print_events && total_stats[EVENTS].file_count > 0)
+    if (print_events && total_stats[CONTENT_EVENTS].file_count > 0)
     {
-        fprintf(stdout, "\nTotal Events: %d files\n", total_stats[EVENTS].file_count);
+        fprintf(stdout, "\nTotal Events: %d files\n", total_stats[CONTENT_EVENTS].file_count);
         for (int language = 0; language < LANG_COUNT; language++)
         {
-            const int count = total_stats[EVENTS].languages[language].file_count;
+            const int count = total_stats[CONTENT_EVENTS].languages[language].file_count;
             if (count == 0)
             {
                 continue;
@@ -323,5 +323,5 @@ void print_stats(const int begin_year, const int print_news, const int print_eve
         }
     }
 
-    fprintf(stdout, "total: %d files\n", total_stats[NEWS].file_count + total_stats[EVENTS].file_count);
+    fprintf(stdout, "total: %d files\n", total_stats[CONTENT_NEWS].file_count + total_stats[CONTENT_EVENTS].file_count);
 }

@@ -28,6 +28,8 @@
 
 #include "date.h"
 
+#define ERR_UNSET_FIELD
+
 typedef struct event EVENT;
 
 EVENT *event_create(void);

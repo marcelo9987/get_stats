@@ -4,10 +4,12 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "date.h"
+
 struct news
 {
-    date *date;
-    char *author;
+    date * date;
+    char * author;
     char **translators;
     size_t translators_count;
     char **tags;
@@ -22,7 +24,7 @@ static char *duplicate_string(const char *value)
     }
 
     const size_t length = strlen(value) + 1;
-    char *copy = malloc(length);
+    char *       copy   = malloc(length);
     if (copy != NULL)
     {
         memcpy(copy, value, length);
@@ -43,9 +45,9 @@ static void free_strings(char **strings, size_t count)
     free(strings);
 }
 
-static int duplicate_strings(char ***out,
-                              const char *const *source,
-                              size_t count)
+static int duplicate_strings(char ***           out,
+                             const char *const *source,
+                             size_t             count)
 {
     if (out == NULL || (count > 0 && source == NULL))
     {
@@ -58,7 +60,7 @@ static int duplicate_strings(char ***out,
         return 1;
     }
 
-    if (count > ((size_t)-1) / sizeof(**out))
+    if (count > ((size_t) -1) / sizeof(**out))
     {
         return 0;
     }
@@ -91,12 +93,12 @@ NEWS *news_create(void)
         return NULL;
     }
 
-    news->date = NULL;
-    news->author = NULL;
-    news->translators = NULL;
+    news->date              = NULL;
+    news->author            = NULL;
+    news->translators       = NULL;
     news->translators_count = 0;
-    news->tags = NULL;
-    news->tags_count = 0;
+    news->tags              = NULL;
+    news->tags_count        = 0;
     return news;
 }
 
@@ -123,13 +125,13 @@ void news_destroy(NEWS *news)
     }
 }
 
-int news_populate(NEWS *news,
-                  date *_date,
-                  const char *author,
+int news_populate(NEWS *             news,
+                  date *             _date,
+                  const char *       author,
                   const char *const *translators,
-                  size_t translators_count,
+                  size_t             translators_count,
                   const char *const *tags,
-                  size_t tags_count)
+                  size_t             tags_count)
 {
     if (news == NULL || _date == NULL || author == NULL)
     {
@@ -142,7 +144,7 @@ int news_populate(NEWS *news,
     {
         return 0;
     }
-    *temporary.date = *_date;
+    *temporary.date  = *_date;
     temporary.author = duplicate_string(author);
 
     if (temporary.author == NULL)
@@ -197,17 +199,17 @@ NEWS *news_clone(const NEWS *source)
     copy->author = duplicate_string(source->author);
     if ((source->author != NULL && copy->author == NULL) ||
         !duplicate_strings(&copy->translators,
-                           (const char *const *)source->translators,
+                           (const char *const *) source->translators,
                            source->translators_count) ||
         !duplicate_strings(&copy->tags,
-                           (const char *const *)source->tags,
+                           (const char *const *) source->tags,
                            source->tags_count))
     {
         news_destroy(copy);
         return NULL;
     }
     copy->translators_count = source->translators_count;
-    copy->tags_count = source->tags_count;
+    copy->tags_count        = source->tags_count;
     return copy;
 }
 
@@ -261,7 +263,7 @@ int news_set_author(NEWS *news, const char *author)
 static int add_string(char ***items, size_t *count, const char *value)
 {
     if (items == NULL || count == NULL || value == NULL ||
-        *count == ((size_t)-1) / sizeof(**items))
+        *count == ((size_t) -1) / sizeof(**items))
     {
         return 0;
     }
@@ -280,7 +282,7 @@ static int add_string(char ***items, size_t *count, const char *value)
     }
 
     new_items[*count] = copy;
-    *items = new_items;
+    *items            = new_items;
     (*count)++;
     return 1;
 }
@@ -292,7 +294,8 @@ int news_add_translator(NEWS *news, const char *translator)
         return 0;
     }
 
-    if ( translator == NULL || strlen(translator) == 0)//Unknown on NULL or empty string, we will set the translator to "Unknown"
+    if (translator == NULL || strlen(translator) == 0)
+    //Unknown on NULL or empty string, we will set the translator to "Unknown"
     {
         char *copy = duplicate_string("Unknown");
         if (copy == NULL)

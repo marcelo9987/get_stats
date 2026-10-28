@@ -42,6 +42,7 @@ int news_populate(NEWS *news,
                   size_t translators_count,
                   const char *const *tags,
                   size_t tags_count);
+
 int news_set_date(NEWS *news, date *date);
 int news_set_author(NEWS *news, const char *author);
 int news_add_translator(NEWS *news, const char *translator);

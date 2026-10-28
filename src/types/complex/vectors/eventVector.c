@@ -21,9 +21,13 @@
      along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+
 #include "eventVector.h"
+#include "types/basic/event.h"
 
 #include <stdlib.h>
+
+
 
 // ReSharper disable once CppClassNeverUsed
 struct event_vector

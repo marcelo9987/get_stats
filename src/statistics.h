@@ -29,6 +29,7 @@
 #include <dirent.h>
 
 #include "contentType.h"
+#include "date.h"
 #include "languages.h"
 
 // #define DEBUG 42
@@ -38,11 +39,6 @@ typedef struct
 {
     int file_count;
 } language_data;
-
-typedef struct
-{
-    int year, month, day;
-} date;
 
 typedef struct
 {
@@ -72,7 +68,7 @@ typedef struct
  *
  * @return 0 on success, -1 on error.
  */
-int analyze_dir(DIR *dir, year_statistics *stats, enum_content_type type, const date *begin, const date *end, int  verbose);
+//int analyze_dir(DIR *dir, year_statistics *stats, enum_content_type type, const date *begin, const date *end, int  verbose);
 
 /**
  * Create statistics empty structure for a year.

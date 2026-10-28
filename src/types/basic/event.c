@@ -21,12 +21,14 @@
      along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "event.h"
+#include "types/basic/event.h"
 
+#include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "statistics.h"
+#include "languages.h"
+
 
 // ReSharper disable once CppClassNeverUsed
 struct event
@@ -292,7 +294,8 @@ static const char *display_string(const char *value)
 {
     if (value == NULL)
     {
-        return "(unset) NOTICE: FAULTY FILE!! Please check the XML file for missing or empty fields.";
+        errno=EINVAL;
+        return "(unset)";
     }
     return value;
 }

@@ -21,12 +21,15 @@ add_executable(get_stats
         src/languages.c
         src/main.c
         src/statistics.c
-        src/vectors/eventVector.c
-        src/vectors/newsVector.c
-        src/types/event.c
-        src/types/news.c
+        src/types/complex/vectors/eventVector.c
+        src/types/complex/vectors/newsVector.c
+        src/types/basic/event.c
+        src/types/basic/news.c
         src/processing/data_extraction.c
-        src/processing/data_extraction.h)
+        src/processing/data_extraction.h
+        src/logging/logger.c
+        src/logging/logger.h
+        src/types/complex/dataArchive.h)
 
 target_include_directories(get_stats PRIVATE . src)
 
@@ -34,10 +37,10 @@ enable_testing()
 
 add_executable(data_structures_test
         tests/data_structures_test.c
-        src/types/event.c
-        src/types/news.c
-        src/vectors/eventVector.c
-        src/vectors/newsVector.c)
+        src/types/basic/event.c
+        src/types/basic/news.c
+        src/types/complex/vectors/eventVector.c
+        src/types/complex/vectors/newsVector.c)
 
 target_link_libraries(get_stats PRIVATE LibXml2::LibXml2)
 target_include_directories(data_structures_test PRIVATE src)

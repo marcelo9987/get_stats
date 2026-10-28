@@ -2,7 +2,7 @@
 
 #include <stddef.h>
 
-#include "../types/news.h"
+#include "types/basic/news.h"
 
 typedef struct news_vector NEWS_VECTOR;
 

@@ -27,7 +27,7 @@
 
 typedef enum
 {
-    NEWS,
-    EVENTS,
+    CONTENT_NEWS,
+    CONTENT_EVENTS,
     CONTENT_TYPE_COUNT
 } enum_content_type;
