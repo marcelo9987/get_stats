@@ -23,9 +23,7 @@ typedef struct
 {
     NEWS_VECTOR *news_vector;
     EVENT_VECTOR *event_vector;
-} data_archive, *DATA_ARCHIVE;
-
-int data_archive_create(DATA_ARCHIVE archive);
+} DataArchive;
 
 
 

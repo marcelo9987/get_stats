@@ -27,31 +27,54 @@
 #include <stdio.h>
 
 #include "date.h"
+#include "languages.h"
 
 typedef struct news NEWS;
 
 NEWS *news_create(void);
+
 NEWS *news_clone(const NEWS *source);
+
 void news_destroy(NEWS *news);
+
 void news_clear(NEWS *news);
 
-int news_populate(NEWS *news,
-                  date *_date,
-                  const char *author,
+int news_populate(NEWS *             news,
+                  const date *       _date,
+                  const char *       author,
+                  Language *language,
                   const char *const *translators,
-                  size_t translators_count,
+                  size_t             translators_count,
                   const char *const *tags,
-                  size_t tags_count);
+                  size_t             tags_count,
+                  char*             identifier);
 
-int news_set_date(NEWS *news, date *date);
+
+int news_set_identifier(NEWS *news, char * identifier);
+
+int news_set_date(NEWS *news, const date *date);
+
+int news_set_language(NEWS *news, const Language *language);
+
 int news_set_author(NEWS *news, const char *author);
+
 int news_add_translator(NEWS *news, const char *translator);
+
 int news_add_tag(NEWS *news, const char *tag);
 
+
+char* news_get_identifier(const NEWS *news);
+
 date news_get_date(const NEWS *news);
+
 const char *news_get_author(const NEWS *news);
+
 size_t news_get_translator_count(const NEWS *news);
+
 const char *news_get_translator(const NEWS *news, size_t index);
+
 size_t news_get_tag_count(const NEWS *news);
+
 const char *news_get_tag(const NEWS *news, size_t index);
+
 int news_print(const NEWS *news, FILE *output);

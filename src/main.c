@@ -123,7 +123,7 @@ int main(int argc, char *argv[])
 
     for (int year = arguments.begin_year; year <= arguments.end_year; year++)
     {
-        for (int type = 1; type < CONTENT_TYPE_COUNT; type++)
+        for (int type = 0; type < CONTENT_TYPE_COUNT; type++)
         {
             const char *subdirs[CONTENT_TYPE_COUNT] = {NEWS_STRING, EVENTS_STRING};
             if ((type == CONTENT_NEWS && !arguments.scan_news) || (type == CONTENT_EVENTS && !arguments.scan_events))

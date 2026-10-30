@@ -21,9 +21,22 @@
 #include <stdio.h>
 #include <string.h>
 
+#include "date.h"
+#include "contentType.h"
+#include "languages.h"
+
+
 #define DEBUG 42
 
-#include "statistics.h"
+typedef struct
+{
+    enum_content_type type;
+    date date;
+    Language language;
+    char* identifier;
+
+}FileMetadata;
+
 
 int analyze_dir(char *buff, const enum_content_type type, const date *begin, const date *end,
                 const int verbose);

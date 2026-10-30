@@ -27,7 +27,7 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "statistics.h"
+#include "statistics.legacy"
 
 #define INCLUDE_XML 1
 // #define DEBUG 42

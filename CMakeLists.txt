@@ -20,7 +20,6 @@ add_executable(get_stats
         src/arguments.c
         src/languages.c
         src/main.c
-        src/statistics.c
         src/types/complex/vectors/eventVector.c
         src/types/complex/vectors/newsVector.c
         src/types/basic/event.c
@@ -38,6 +37,7 @@ enable_testing()
 add_executable(data_structures_test
         tests/data_structures_test.c
         src/types/basic/event.c
+        src/languages.c
         src/types/basic/news.c
         src/types/complex/vectors/eventVector.c
         src/types/complex/vectors/newsVector.c)

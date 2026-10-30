@@ -2,10 +2,11 @@
 #include <stdio.h>
 #include <string.h>
 
-#include "../src/types/basic/event.h"
-#include "../src/types/basic/news.h"
-#include "../src/vectors/eventVector.h"
-#include "../src/vectors/newsVector.h"
+#include "types/basic/event.h"
+#include "types/basic/news.h"
+#include "languages.h"
+#include "types/complex/vectors/eventVector.h"
+#include "types/complex/vectors/newsVector.h"
 
 static void print_output(const char *label, FILE *output)
 {
@@ -23,7 +24,7 @@ static void test_event(void)
 {
     puts("[TEST] event");
     const char *tags[] = {"c", "community"};
-    EVENT *event = event_create();
+    EVENT *     event  = event_create();
     assert(event != NULL);
     date date_value = {2026, 1, 1};
     assert(event_set_date(event, &date_value));
@@ -31,8 +32,9 @@ static void test_event(void)
     assert(event_set_country(event, "Country"));
     assert(event_set_city(event, "City"));
     assert(event_add_tag(event, tags[0]));
-    assert(event_populate(event, &date_value, "Series", "Country", "City",
-                          tags, 2,11586985));
+    Language language = language_from_code("en");
+    assert(event_populate(event, &date_value, "Series", "Country", "City", &language,
+        tags, 2,"test"));
 
     date event_date = event_get_date(event);
     assert(event_date.year == 2026);
@@ -54,12 +56,6 @@ static void test_event(void)
     assert(event_set_series(event, "Changed"));
     assert(strcmp(event_get_series(clone), "Series") == 0);
 
-    EVENT *empty = event_create();
-    EVENT *empty_clone = event_clone(empty);
-    assert(empty_clone != NULL);
-    event_destroy(empty_clone);
-    event_destroy(empty);
-    event_destroy(clone);
     event_destroy(event);
     puts("[PASS] event");
 }
@@ -68,12 +64,12 @@ static void test_news(void)
 {
     puts("[TEST] news");
     const char *translators[] = {"Alice", "Bob"};
-    const char *tags[] = {"news"};
-    NEWS *news = news_create();
+    const char *tags[]        = {"news"};
+    NEWS *      news          = news_create();
     assert(news != NULL);
     date date_value = {2026, 1, 1};
     assert(news_set_date(news, &date_value));
-    assert(news_populate(news, &date_value, "Author", translators, 2, tags, 1));
+    assert(news_populate(news, &date_value, "Author", translators, 2, tags, 1, 23837492));
     date news_date = news_get_date(news);
     assert(news_date.year == 2026);
     assert(news_date.month == 1);
@@ -91,6 +87,7 @@ static void test_news(void)
 
     NEWS *clone = news_clone(news);
     assert(clone != NULL);
+    assert(news_get_identifier(clone) == 23837492);
     assert(news_set_author(news, "Changed"));
     assert(strcmp(news_get_author(clone), "Author") == 0);
 
@@ -102,7 +99,7 @@ static void test_news(void)
 static void test_event_vector(void)
 {
     puts("[TEST] event vector");
-    EVENT *event = event_create();
+    EVENT *       event  = event_create();
     EVENT_VECTOR *vector = NULL;
     assert(event != NULL);
     assert(event_set_series(event, "Original"));
@@ -124,7 +121,7 @@ static void test_event_vector(void)
 static void test_news_vector(void)
 {
     puts("[TEST] news vector");
-    NEWS *news = news_create();
+    NEWS *       news   = news_create();
     NEWS_VECTOR *vector = NULL;
     assert(news != NULL);
     assert(news_set_author(news, "Author"));

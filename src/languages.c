@@ -30,7 +30,7 @@
 
 const static struct 
 {
-    language language;
+    Language language;
     const char* name;
     const char* code;
 
@@ -222,7 +222,7 @@ const static struct
 {.language = LANG_ZU,.name = "Zulu",.code = "zu"},
 };
 
-const char *language_name(const language lang)
+const char *language_name(const Language lang)
 {
 
     if (lang < 0 || lang >= LANG_COUNT)
@@ -233,7 +233,7 @@ const char *language_name(const language lang)
     return conversion_table[lang].name;
 }
 
-language language_from_code(const char *code)
+Language language_from_code(const char *code)
 {
 
     if (code == NULL || strlen(code)>2) {

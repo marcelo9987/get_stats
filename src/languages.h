@@ -217,18 +217,18 @@ typedef enum
 
     LANG_COUNT,
     LANG_UNKNOWN
-} language;
+} Language;
 
 /**
  * Get a language name string from a language enum.
  * @param lang language of which to get the name.
  * @return name of lang in a string or "Unknown" if lang is invalid.
  */
-const char *language_name(language lang);
+const char *language_name(Language lang);
 
 /**
  * Get a language enum from a language code string.
  * @param code language code of which to get the language enum.
  * @return language enum corresponding to the code or LANG_UNKNOWN if code is invalid.
  */
-language language_from_code(const char *code);
+Language language_from_code(const char *code);

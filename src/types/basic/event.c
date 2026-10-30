@@ -33,14 +33,14 @@
 // ReSharper disable once CppClassNeverUsed
 struct event
 {
-    size_t identifier;
-    date * date;
-    char * series;
-    char * country;
-    char * city;
-    language *language;
-    char **tags;
-    size_t tags_count;
+    char *    identifier;
+    date *    date;
+    char *    series;
+    char *    country;
+    char *    city;
+    Language *language;
+    char **   tags;
+    size_t    tags_count;
 };
 
 static char *duplicate_string(const char *value)
@@ -119,11 +119,12 @@ EVENT *event_create(void)
         return NULL;
     }
 
-    event->identifier = -1;
+    event->identifier = NULL;
     event->date       = NULL;
     event->series     = NULL;
     event->country    = NULL;
     event->city       = NULL;
+    event->language   = NULL;
     event->tags       = NULL;
     event->tags_count = 0;
     return event;
@@ -143,6 +144,8 @@ void event_clear(EVENT *event)
     free(event->series);
     free(event->country);
     free(event->city);
+    free(event->language);
+    free(event->identifier);
     free_strings(event->tags, event->tags_count);
     memset(event, 0, sizeof(*event));
 }
@@ -157,15 +160,17 @@ void event_destroy(EVENT *event)
 }
 
 int event_populate(EVENT *            event,
-                   date *             _date,
+                   const date *       _date,
                    const char *       series,
                    const char *       country,
                    const char *       city,
+                   const Language *   language,
                    const char *const *tags,
                    size_t             tags_count,
-                   size_t           identifier)
+                   char *             identifier)
 {
-    if (event == NULL || series == NULL || country == NULL || city == NULL || _date == NULL)
+    if (event == NULL || series == NULL || _date == NULL || language == NULL ||
+        identifier == NULL)
     {
         return 0;
     }
@@ -178,15 +183,27 @@ int event_populate(EVENT *            event,
     *date_copy = *_date;
 
 
+    EVENT temporary      = {0};
+    temporary.date       = date_copy;
+    temporary.series     = duplicate_string(series);
+    temporary.country    = country == NULL ? duplicate_string("Unknown") : duplicate_string(country);
+    /*duplicate_string(country);*/
+    temporary.city       = city == NULL ? duplicate_string("Unknown") : duplicate_string(city);
+    temporary.identifier = duplicate_string(identifier);
 
-    EVENT temporary   = {0};
-    temporary.date    = date_copy;
-    temporary.series  = duplicate_string(series);
-    temporary.country = duplicate_string(country);
-    temporary.city    = duplicate_string(city);
+    Language *language_copy = malloc(sizeof(*language_copy));
+    if (language_copy == NULL)
+    {
+        event_clear(&temporary);
+        return 0;
+    }
 
-    if (temporary.series == NULL || temporary.country == NULL ||
-        temporary.city == NULL)
+    *language_copy = *language;
+
+    temporary.language = language_copy;
+
+    if (temporary.series == NULL || temporary.country == NULL || temporary.city == NULL ||
+        temporary.identifier == NULL)
     {
         event_clear(&temporary);
         return 0;
@@ -198,8 +215,6 @@ int event_populate(EVENT *            event,
         return 0;
     }
     temporary.tags_count = tags_count;
-
-    temporary.identifier = identifier;
 
     event_clear(event);
     *event = temporary;
@@ -221,6 +236,11 @@ EVENT *event_clone(const EVENT *source)
         return NULL;
     }
 
+    if (source->date == NULL || source->language == NULL || source->series == NULL || source->identifier == NULL)
+    {
+        event_destroy(copy);
+        return NULL;
+    }
     date *date_copy = NULL;
     if (source->date != NULL)
     {
@@ -247,13 +267,26 @@ EVENT *event_clone(const EVENT *source)
         event_destroy(copy);
         return NULL;
     }
+    Language *language_copy = NULL;
+    if (source->language != NULL)
+    {
+        language_copy = malloc(sizeof(*language_copy));
+        if (language_copy == NULL)
+        {
+            event_destroy(copy);
+            return NULL;
+        }
+        *language_copy = *source->language;
+    }
+    copy->language   = language_copy;
     copy->tags_count = source->tags_count;
-    copy->identifier = source->identifier;
+    copy->identifier = duplicate_string(source->identifier);
 
     return copy;
 }
 
-int event_set_date(EVENT *event, date *new_date)
+
+int event_set_date(EVENT *event, const date *new_date)
 {
     if (event == NULL || new_date == NULL)
     {
@@ -285,16 +318,29 @@ static int replace_string(char **target, const char *value)
         return 0;
     }
 
-    free(*target);
+    if (*target != NULL)
+    {
+        free(*target);
+    }
     *target = copy;
     return 1;
+}
+
+int event_set_identifier(EVENT *event, char *identifier)
+{
+    if (event == NULL || identifier == NULL)
+    {
+        return 0;
+    }
+
+    return replace_string(&event->identifier, identifier);
 }
 
 static const char *display_string(const char *value)
 {
     if (value == NULL)
     {
-        errno=EINVAL;
+        errno = EINVAL;
         return "(unset)";
     }
     return value;
@@ -330,6 +376,24 @@ int event_set_city(EVENT *event, const char *city)
     return replace_string(&event->city, city);
 }
 
+int event_set_language(EVENT *event, const Language *_language)
+{
+    if (event == NULL || _language == NULL)
+    {
+        return 0;
+    }
+    Language *language_copy = malloc(sizeof(Language));
+    if (language_copy == NULL)
+    {
+        return 0;
+    }
+
+    *language_copy = *_language;
+    free(event->language);
+    event->language = language_copy;
+    return 1;
+}
+
 int event_add_tag(EVENT *event, const char *tag)
 {
     if (event == NULL || tag == NULL ||
@@ -342,6 +406,15 @@ int event_add_tag(EVENT *event, const char *tag)
     if (copy == NULL)
     {
         return 0;
+    }
+
+    for (size_t i = 0; i < event->tags_count; i++)
+    {
+        if (strcmp(event->tags[i], tag) == 0)
+        {
+            free(copy);
+            return 1;
+        }
     }
 
     char **new_tags = realloc(event->tags,
@@ -362,7 +435,7 @@ date event_get_date(const EVENT *event)
 {
     if (event == NULL || event->date == NULL)
     {
-        return (date){.year = 0,.month = 0,.day = 0};
+        return (date){.year = 0, .month = 0, .day = 0};
     }
 
     return *(event->date);
@@ -413,7 +486,7 @@ const char *event_get_tag(const EVENT *event, size_t index)
     return event->tags[index];
 }
 
-size_t event_get_identifier(const EVENT *event)
+char *event_get_identifier(const EVENT *event)
 {
     if (event == NULL)
     {
@@ -424,7 +497,7 @@ size_t event_get_identifier(const EVENT *event)
 
 int event_print(const EVENT *event, FILE *output)
 {
-    if (event == NULL || output == NULL)
+    if (event == NULL || output == NULL || event->date == NULL)
     {
         return 0;
     }

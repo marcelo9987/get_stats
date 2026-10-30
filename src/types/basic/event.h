@@ -27,6 +27,7 @@
 #include <stdio.h>
 
 #include "date.h"
+#include "languages.h"
 
 #define ERR_UNSET_FIELD
 
@@ -40,18 +41,25 @@ void event_destroy(EVENT *event);
 
 void event_clear(EVENT *event);
 
-int event_populate(EVENT *event, date *_date, const char *series, const char *country, const char *city,
-                   const char *const *tag, size_t  tags_count, size_t identifier);
 
-int event_set_date(EVENT *event, date *date);
+int event_populate(EVENT *event, const date *_date, const char *series, const char *country, const char *city,
+                   const Language *language,
+                   const char *const *tag, size_t tags_count, char *identifier);
+
+int event_set_identifier(EVENT *event, char* identifier);
+
+int event_set_date(EVENT *event, const date *date);
 
 int event_set_city(EVENT *event, const char *city);
+
+int event_set_language(EVENT *event, const Language *language);
 
 int event_set_country(EVENT *event, const char *country);
 
 int event_set_series(EVENT *event, const char *series);
 
 int event_add_tag(EVENT *event, const char *tag);
+
 
 date event_get_date(const EVENT *event);
 
@@ -65,6 +73,7 @@ size_t event_get_tag_count(const EVENT *event);
 
 const char *event_get_tag(const EVENT *event, size_t index);
 
-size_t event_get_identifier(const EVENT *event);
+char *event_get_identifier(const EVENT *event);
+
 
 int event_print(const EVENT *event, FILE *output);

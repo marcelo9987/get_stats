@@ -55,7 +55,7 @@ typedef struct
 typedef struct
 {
     year_statistics types[CONTENT_TYPE_COUNT];
-} year_data;
+} year_data;get_stats
 
 /**
  * Analyze a directory and update the statistics.

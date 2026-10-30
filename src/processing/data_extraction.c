@@ -19,9 +19,11 @@
  */
 
 #include "data_extraction.h"
+
+#include "languages.h"
 #include "libxml2/libxml/parser.h"
 #include "types/basic/event.h"
-#include "types/basic/news.h"
+#include "types/complex/dataArchive.h"
 #include "types/complex/vectors/eventVector.h"
 
 // #undef DEBUG
@@ -48,7 +50,7 @@ static date date_from_filename(const char *filename, const enum_content_type typ
     return file_date;
 }
 
-static int process_tags(EVENT *evt, xmlDocPtr filePointer, xmlNodePtr currentAttribute)
+static int process_tags(void * thing, xmlDocPtr filePointer, xmlNodePtr currentAttribute, enum_content_type typeOfThing)
 {
     xmlNodePtr currentTag = currentAttribute->xmlChildrenNode;
 
@@ -58,8 +60,16 @@ static int process_tags(EVENT *evt, xmlDocPtr filePointer, xmlNodePtr currentAtt
         if (currentTag != NULL && !xmlStrcmp(currentTag->name, (const xmlChar *) "tag"))
         {
             xmlChar *key = xmlGetProp(currentTag, (const xmlChar *) "key");
+
+            if (key == NULL)
+            {
+                fprintf(stderr, "Tag key is NULL\n");
+                xmlFreeDoc(filePointer);
+                return 0;
+            }
             // fprintf(stdout, "[DEBUG] Tag key: %s\n", key);
-            if (!event_add_tag(evt, (const char *)key))
+            int resultTagAddition = typeOfThing == CONTENT_EVENTS ? event_add_tag(thing, (const char *)key) : news_add_tag(thing, (const char *)key);
+            if (!resultTagAddition)
             {
                 fprintf(stderr, "Failed to add tag: %s\n", key);
                 xmlFree(key);
@@ -73,7 +83,7 @@ static int process_tags(EVENT *evt, xmlDocPtr filePointer, xmlNodePtr currentAtt
     return 1;
 }
 
-static int process_xml_news(const char *filename, NEWS *news, const int verbose)
+static int process_xml_news(const char *filename, NEWS *news, const FileMetadata *metadata)
 {
     if (filename == NULL)
     {
@@ -102,9 +112,20 @@ static int process_xml_news(const char *filename, NEWS *news, const int verbose)
         return -1;
     }
 
+    news_set_date(news, &metadata->date);
+    news_set_identifier(news, metadata->identifier);
+    if (!news_set_language(news, &metadata->language))
+    {
+        fprintf(stderr, "Failed to set language for news: %s\n", filename);
+        xmlFreeDoc(filePointer);
+        return -1;
+    }
+
     xmlNodePtr currentNode = root->xmlChildrenNode;
     while (currentNode != NULL)
     {
+        // fprintf(stdout, "[DEBUG] currentNode->name: %s\n", currentNode->name);
+
         if (!xmlStrcmp(currentNode->name, (const xmlChar *)"news"))
         {
             xmlNodePtr currentAttribute = currentNode->xmlChildrenNode;
@@ -112,40 +133,40 @@ static int process_xml_news(const char *filename, NEWS *news, const int verbose)
             {
                 if ((!xmlStrcmp(currentAttribute->name, (const xmlChar *) "tags")))
                 {
-                    if (!process_tags((EVENT *)news, filePointer, currentAttribute)) return -1;
+
+                    if (!process_tags(news, filePointer, currentAttribute, metadata->type)) return -1;
                 }
-                else if ((!xmlStrcmp(currentAttribute->name, (const xmlChar *) "translators")))
+                else if ((!xmlStrcmp(currentAttribute->name, (const xmlChar *) "author")))
                 {
-                    xmlNodePtr currentTranslator = currentAttribute->xmlChildrenNode;
-                    while (currentTranslator != NULL)
-                    {
-                        if (!xmlStrcmp(currentTranslator->name, (const xmlChar *) "translator"))
-                        {
-                            xmlChar *translator = xmlNodeGetContent(currentTranslator);
-                            if (!news_add_translator(news, (const char *)translator))
-                            {
-                                fprintf(stderr, "Failed to add translator: %s\n", translator);
-                                xmlFree(translator);
-                                xmlFreeDoc(filePointer);
-                                return -1;
-                            }
-                            xmlFree(translator);
-                        }
-                        currentTranslator = currentTranslator->next;
-                    }
+                   //Author id="name"
+                     xmlChar *author = xmlGetProp(currentAttribute, (const xmlChar *) "id");
+                      if (!news_set_author(news, (const char *)author))
+                      {
+                            fprintf(stderr, "Failed to set author: %s\n", author);
+                            xmlFree(author);
+                            xmlFreeDoc(filePointer);
+                            return -1;
+                      }
+                      xmlFree(author);
                 }
 
                 currentAttribute = currentAttribute->next;
+
             }
         }
         currentNode = currentNode->next;
     }
 
+    if (news_get_author(news)==NULL)
+    {
+        news_set_author(news,"FSFE Team");
+    }
+
     xmlFreeDoc(filePointer);
-    return 0;
+    return 1;
 }
 
-static int process_xml_event(const char *filename,EVENT *evt, const int verbose)
+static int process_xml_event(const char *filename, EVENT *evt, const FileMetadata *metadata)
 {
     if (filename == NULL)
     {
@@ -174,6 +195,10 @@ static int process_xml_event(const char *filename,EVENT *evt, const int verbose)
         return -1;
     }
 
+    event_set_date(evt, &metadata->date);
+    event_set_language(evt, &metadata->language);
+    event_set_identifier(evt, metadata->identifier);
+
     xmlNodePtr currentNode = root->xmlChildrenNode;
     while (currentNode != NULL){
 
@@ -187,7 +212,7 @@ static int process_xml_event(const char *filename,EVENT *evt, const int verbose)
                 if ((!xmlStrcmp(currentAttribute->name, (const xmlChar *) "tags")))
                 {
 
-                    if (!process_tags(evt, filePointer, currentAttribute)) return -1;
+                    if (!process_tags((void*) evt, filePointer, currentAttribute, metadata->type)) return -1;
                 }
                 else if ((!xmlStrcmp(currentAttribute->name, (const xmlChar *) "series")))
                 {
@@ -233,8 +258,9 @@ static int process_xml_event(const char *filename,EVENT *evt, const int verbose)
         currentNode = currentNode->next;
     }
 
+
     xmlFreeDoc(filePointer);
-    return 0;
+    return 1;
 }
 
 static int check_date_in_range(const date file_date, const date *begin, const date *end)
@@ -284,22 +310,25 @@ static int check_date_in_range(const date file_date, const date *begin, const da
     return 1; // In range
 }
 
-
-static size_t generate_identifier(const char *filename)
+static int is_xml_file(const char *filename)
 {
     if (filename == NULL)
     {
         return 0;
     }
 
-    size_t identifier = 0;
-    for (size_t i = 0; filename[i] != '\0'; i++)
+    const char *dot = strrchr(filename, '.');
+    if (!dot || dot == filename)
     {
-        identifier += (unsigned char) filename[i];
-        identifier *= 31; // A prime number to reduce collisions
+        return 0;
     }
-    return identifier;
+
+
+    fprintf(stdout, "[DEBUG] Checking if file: %s is an XML file with extension: %s\n", filename, dot);
+
+    return strncmp(dot, ".xml", 4) == 0;
 }
+
 
 int analyze_dir(char *    buff, const enum_content_type type, const date *begin, const date *end,
                 const int verbose)
@@ -325,9 +354,21 @@ int analyze_dir(char *    buff, const enum_content_type type, const date *begin,
 #endif
 
     
+    DataArchive *archive = (DataArchive *)malloc(sizeof(DataArchive));
+    if (archive == NULL)
+    {
+        fprintf(stderr, "Could not allocate memory for DataArchive\n");
+        closedir(directory);
+        return -1;
+    }
 
-    EVENT_VECTOR *vector = NULL;
-    event_vector_create(&vector, 5);
+    archive->news_vector = NULL;
+    archive->event_vector = NULL;
+
+    news_vector_create(&archive->news_vector,5);
+    event_vector_create(&archive->event_vector,5);
+
+
     struct dirent *file = NULL;
     do
     {
@@ -356,19 +397,29 @@ int analyze_dir(char *    buff, const enum_content_type type, const date *begin,
             continue;
         }
 
-
+        if (!is_xml_file(file->d_name))
+        {
+            fprintf(stdout,"[DEBUG] Skipping non-XML file: %s\n", file->d_name);
+            continue;
+        }
 
         // end of checks. Valid file name, proceed with extraction
-
-        EVENT *ev = event_create();
+        FileMetadata metadata = {0};
+        // EVENT *ev = event_create();
 
         strcpy(name, file->d_name);
+
+        if (strncmp(name, ".news", 5) == 0)
+        {
+            // Remove only the leading dot; keep the language and XML suffix.
+            memmove(name, name + 1, strlen(name));
+        }
 
 
         const date date_extracted = date_from_filename(name, type);
         if (date_extracted.year == 0 || date_extracted.month == 0 || date_extracted.day == 0)
         {
-            event_destroy(ev);
+            fprintf(stderr, "Failed to extract date from file name: %s\n", name);
             continue;
         }
 
@@ -391,37 +442,35 @@ int analyze_dir(char *    buff, const enum_content_type type, const date *begin,
 #ifdef DEBUG
             fprintf(stdout, "[DEBUG] File %s is out of range\n", name);
 #endif
-            event_destroy(ev);
             continue;
         }
 
-        event_set_date(ev, &date_extracted);
 
         const char *base = strtok(name, ".");
         if (base == NULL)
         {
-            event_destroy(ev);
+            fprintf(stderr, "Failed to extract base name from file: %s\n", name);
             continue;
         }
 
 #ifdef DEBUG
         fprintf(stdout, "[DEBUG] base: %s\n", base);
 #endif
-        size_t identifier = generate_identifier(base);
+        char * identifier = base;
+        char *code = NULL;
         // fprintf(stdout, "[DEBUG] identifier: %zu\n", identifier);
 
-        char *code = strtok(NULL, ".");
+        code = strtok(NULL, ".");
 
         if (code == NULL || strlen(code) > 2)
         {
 #ifdef DEBUG
             fprintf(stdout, "[DEBUG] code: %s\n", code);
 #endif
-            event_destroy(ev);
             continue;
         }
 
-        const language language_file = language_from_code(code);
+        const Language language_file = language_from_code(code);
 
         // stats->months[date_extracted.month - 1].languages[language_file].file_count++;
         // stats->months[date_extracted.month - 1].file_count++;
@@ -439,15 +488,51 @@ int analyze_dir(char *    buff, const enum_content_type type, const date *begin,
         snprintf(full_path, strlen(buff) + strlen(file->d_name) + 2, "%s/%s", buff, file->d_name);
         fprintf(stdout, "[DEBUG] full path: %s\n", full_path);
 
+        metadata.date = date_extracted;
+        metadata.language = language_file;
+        metadata.identifier = identifier;
+        metadata.type = type;
+
+        EVENT *ev = NULL;
+        NEWS *news = NULL;
         switch (type)
         {
             case CONTENT_NEWS:
-                // fprintf(stdout, "[DEBUG] Processing news file: %s\n", full_path);
-                // process_xml_news(full_path, ev, verbose);
+                news = news_create();
+                if (news == NULL)
+                {
+                    fprintf(stderr, "Failed to create news for file: %s\n", full_path);
+                    free(full_path);
+                    continue;
+                }
+                if (!process_xml_news(full_path, news, &metadata))
+                {
+                    fprintf(stderr, "Failed to process news file: %s\n", full_path);
+                    news_destroy(news);
+                    free(full_path);
+                    continue;
+                }
+                news_vector_push(archive->news_vector, news);
+                news_destroy(news); // Destroy the news after pushing it to the vector
                 break;
             case CONTENT_EVENTS:
                 // fprintf(stdout, "[DEBUG] Processing event file: %s\n", full_path);
-                process_xml_event(full_path, ev, verbose);
+                ev = event_create();
+                if (ev == NULL)
+                {
+                    fprintf(stderr, "Failed to create event for file: %s\n", full_path);
+                    free(full_path);
+                    continue;
+                }
+                if (!process_xml_event(full_path, ev, &metadata))
+                {
+                    fprintf(stderr, "Failed to process event file: %s\n", full_path);
+                    event_destroy(ev);
+                    free(full_path);
+                    continue;
+                }
+                event_vector_push(archive->event_vector, ev);
+                event_destroy(ev); // Destroy the event after pushing it to the vector
                 break;
             default:
                 fprintf(stderr, "Unknown content type for file: %s\n", full_path);
@@ -457,19 +542,15 @@ int analyze_dir(char *    buff, const enum_content_type type, const date *begin,
         }
 
         fprintf(stdout, "\n");
-        event_vector_push(vector, ev);
         fprintf(stdout, "\n");
 
-
-
         free(full_path);
-        event_destroy(ev);
     } while (file != NULL);
 
 
-    for (size_t i = 0; i < event_vector_size(vector); i++)
+    for (size_t i = 0; i < event_vector_size(archive->event_vector); i++)
     {
-        const EVENT *ev = event_vector_at(vector, i);
+        const EVENT *ev = event_vector_at(archive->event_vector, i);
         if (ev != NULL)
         {
             fprintf(stdout, "Event %zu:\n", i + 1);
@@ -484,7 +565,27 @@ int analyze_dir(char *    buff, const enum_content_type type, const date *begin,
         }
     }
 
-    event_vector_destroy(vector);
+    fprintf(stdout, "\n");
+    for (size_t i = 0; i < news_vector_size(archive->news_vector); i++)
+    {
+        const NEWS *news = news_vector_at(archive->news_vector, i);
+        if (news != NULL)
+        {
+            fprintf(stdout, "News %zu:\n", i + 1);
+            news_print(news, stdout);
+            if (errno==EINVAL)
+            {
+                // delete the news from the vector
+                fprintf(stderr, "[WARNING]: news %zu has invalid data!\n", i+ 1);
+                continue;
+            }
+            fprintf(stdout, "\n");
+        }
+    }
+
+    event_vector_destroy(archive->event_vector);
+    news_vector_destroy(archive->news_vector);
+    free(archive);
 
 #ifdef DEBUG
     // fprintf(stdout, "[DEBUG] total: %d files\n", stats->total.file_count);
