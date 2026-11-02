@@ -247,6 +247,8 @@ int parse_news_file(const char *filename, FileMetadata *metadata, NEWS **news)
         news_set_author(dest, "FSFE Team");
     }
 
+
+
     *news = dest;
 
     xmlFreeDoc(filePointer);

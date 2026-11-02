@@ -48,7 +48,10 @@ int news_set_language(NEWS *news, const Language *language);
 
 int news_set_author(NEWS *news, const char *author);
 
-int news_add_translator(NEWS *news, const char *translator);
+/**
+ * @deprecated no support for translators, need to migrate to .xhtml files
+ */
+// int news_add_translator(NEWS *news, const char *translator);
 
 int news_add_tag(NEWS *news, const char *tag);
 
@@ -59,12 +62,20 @@ date news_get_date(const NEWS *news);
 
 const char *news_get_author(const NEWS *news);
 
-size_t news_get_translator_count(const NEWS *news);
+/**
+ * @deprecated no support for translators, need to migrate to .xhtml files
+ */
+// size_t news_get_translator_count(const NEWS *news);
 
-const char *news_get_translator(const NEWS *news, size_t index);
+/**
+ * @deprecated no support for translators, need to migrate to .xhtml files
+ */
+// const char *news_get_translator(const NEWS *news, size_t index);
 
 size_t news_get_tag_count(const NEWS *news);
 
 const char *news_get_tag(const NEWS *news, size_t index);
 
 int news_print(const NEWS *news, FILE *output);
+
+int validate_news(const NEWS *news);
