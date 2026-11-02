@@ -25,6 +25,7 @@
 // #define DEBUG 42 // Enable debug mode
 
 #include <dirent.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -78,6 +79,13 @@ int main(int argc, char *argv[])
         .verbose = 0
     };
 
+    init_logging("data.log");
+    set_log_level(DEBUG);
+    enable_module("main");
+    enable_module("extraction");
+    enable_module("parser");
+
+
     parse_arguments(argc, argv, &arguments);
 
     if (arguments.directory == NULL)
@@ -102,12 +110,18 @@ int main(int argc, char *argv[])
 
     char buf[PATH_MAX];
 
-    const int  number_of_years = arguments.end_year - arguments.begin_year + 1;
+    const int number_of_years = arguments.end_year - arguments.begin_year + 1;
+    DataArchive *archive = (DataArchive *) malloc(sizeof(DataArchive));
+    archive->news_vector  = NULL;
+    archive->event_vector = NULL;
+
+    news_vector_create(&archive->news_vector, 5);
+    event_vector_create(&archive->event_vector, 5);
     // year_data *year_stats      = malloc(sizeof(year_data) * number_of_years);
     // if (year_stats == NULL)
     // {
-        // fprintf(stderr, "CRITICAL: Could not allocate statistics\n");
-        // return EXIT_FAILURE;
+    // fprintf(stderr, "CRITICAL: Could not allocate statistics\n");
+    // return EXIT_FAILURE;
     // }
 
     /*
@@ -143,28 +157,71 @@ int main(int argc, char *argv[])
             }
 
 
+            if (archive == NULL)
+            {
+                log_message(ERROR, "main", "Failed to allocate memory for DataArchive");
+                return 2;
+            }
 
-            if (analyze_dir(buf,
-                        type,
-                        &(date){
-                            .year = arguments.begin_year,
-                            .month = arguments.begin_month,
-                            .day = arguments.begin_day
-                        },
-                        &(date){
-                            .year = arguments.end_year,
-                            .month = arguments.end_month,
-                            .day = arguments.end_day
-                        },
-                        verbose) == -1)
+
+
+            if (analyze_dir(archive, buf,
+                            type,
+                            &(date){
+                                .year = arguments.begin_year,
+                                .month = arguments.begin_month,
+                                .day = arguments.begin_day
+                            },
+                            &(date){
+                                .year = arguments.end_year,
+                                .month = arguments.end_month,
+                                .day = arguments.end_day
+                            }) == -1)
             {
                 fprintf(stderr, "CRITICAL: Could not analyze the directory\n");
                 return EXIT_FAILURE;
-                // continue;
             }
-
         }
     }
+
+    for (size_t i = 0; i < event_vector_size(archive->event_vector); i++)
+    {
+        const EVENT *ev = event_vector_at(archive->event_vector, i);
+        if (ev != NULL)
+        {
+            fprintf(stdout, "Event %zu:\n", i + 1);
+            event_print(ev, stdout);
+            if (errno==EINVAL)
+            {
+                // delete the event from the vector
+                fprintf(stderr, "[WARNING]: event %zu has invalid data!\n", i+ 1);
+                continue;
+            }
+            fprintf(stdout, "\n");
+        }
+    }
+
+    fprintf(stdout, "\n");
+    for (size_t i = 0; i < news_vector_size(archive->news_vector); i++)
+    {
+        const NEWS *news = news_vector_at(archive->news_vector, i);
+        if (news != NULL)
+        {
+            fprintf(stdout, "News %zu:\n", i + 1);
+            news_print(news, stdout);
+            if (errno==EINVAL)
+            {
+                // delete the news from the vector
+                fprintf(stderr, "[WARNING]: news %zu has invalid data!\n", i+ 1);
+                continue;
+            }
+            fprintf(stdout, "\n");
+        }
+    }
+
+    event_vector_destroy(archive->event_vector);
+    news_vector_destroy(archive->news_vector);
+    free(archive);
 
     // print_stats(arguments.begin_year, arguments.scan_news, arguments.scan_events, number_of_years, year_stats);
 

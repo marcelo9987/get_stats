@@ -1,0 +1,254 @@
+#include "parser.h"
+
+#include <libxml/tree.h>
+
+#include "logging/logger.h"
+#include "types/basic/news.h"
+
+static int process_tags(void *thing, xmlDocPtr filePointer, xmlNodePtr currentAttribute, enum_content_type typeOfThing)
+{
+    xmlNodePtr currentTag = currentAttribute->xmlChildrenNode;
+
+    while (currentTag != NULL)
+    {
+        if (currentTag != NULL && !xmlStrcmp(currentTag->name, (const xmlChar *) "tag"))
+        {
+            xmlChar *key = xmlGetProp(currentTag, (const xmlChar *) "key");
+
+            if (key == NULL)
+            {
+                fprintf(stderr, "Tag key is NULL\n");
+                return 0;
+            }
+            // fprintf(stdout, "[DEBUG] Tag key: %s\n", key);
+            int resultTagAddition = typeOfThing == CONTENT_EVENTS
+                                        ? event_add_tag(thing, (const char *) key)
+                                        : news_add_tag(thing, (const char *) key);
+            if (!resultTagAddition)
+            {
+                fprintf(stderr, "Failed to add tag: %s\n", key);
+                xmlFree(key);
+                return 0;
+            }
+            xmlFree(key);
+        }
+        currentTag = currentTag->next;
+    }
+    return 1;
+}
+
+int parse_event_file(const char *filename, FileMetadata *metadata, EVENT **evt)
+{
+    if (filename == NULL || metadata == NULL)
+    {
+        return 1; // Invalid arguments
+    }
+
+    EVENT *event = event_create();
+    if (event == NULL)
+    {
+        char message[100];
+        snprintf(message, sizeof message, "Failed to create event for file: %s", filename);
+        log_message(ERROR, "parser", message);
+        return 2;
+    }
+
+    xmlDocPtr filePointer = xmlParseFile(filename);
+    if (filePointer == NULL)
+    {
+        fprintf(stderr, "Failed to parse XML file: %s\n", filename);
+        event_destroy(event);
+        return 3;
+    }
+
+    xmlNodePtr root = xmlDocGetRootElement(filePointer);
+    if (root == NULL)
+    {
+        fprintf(stderr, "Empty XML document: %s\n", filename);
+        event_destroy(event);
+        xmlFreeDoc(filePointer);
+        return 3;
+    }
+
+    if (xmlStrcmp(root->name, (const xmlChar *) "eventset"))
+    {
+        fprintf(stderr, "Invalid root element in XML document: %s\n", filename);
+        event_destroy(event);
+        xmlFreeDoc(filePointer);
+        return 3;
+    }
+
+    event_set_date(event, &metadata->date);
+    event_set_language(event, &metadata->language);
+    event_set_identifier(event, metadata->identifier);
+
+    xmlNodePtr currentNode = root->xmlChildrenNode;
+    while (currentNode != NULL)
+    {
+        if (!xmlStrcmp(currentNode->name, (const xmlChar *) "event"))
+        {
+            xmlNodePtr currentAttribute = currentNode->xmlChildrenNode;
+            while (currentAttribute != NULL)
+            {
+                if ((!xmlStrcmp(currentAttribute->name, (const xmlChar *) "tags")))
+                {
+                    if (!process_tags((void *) event, filePointer, currentAttribute, metadata->type))
+                    {
+                        event_destroy(event);
+                        xmlFreeDoc(filePointer);
+                        return 4;
+                    }
+                }
+                else if ((!xmlStrcmp(currentAttribute->name, (const xmlChar *) "series")))
+                {
+                    xmlChar *series = xmlNodeGetContent(currentAttribute);
+                    if (!event_set_series(event, (const char *) series))
+                    {
+                        fprintf(stderr, "Failed to set series: %s\n", series);
+                        event_destroy(event);
+                        xmlFree(series);
+                        xmlFreeDoc(filePointer);
+                        return 4;
+                    }
+                    xmlFree(series);
+                }
+                else if ((!xmlStrcmp(currentAttribute->name, (const xmlChar *) "country")))
+                {
+                    xmlChar *country = xmlNodeGetContent(currentAttribute);
+                    if (!event_set_country(event, (const char *) country))
+                    {
+                        fprintf(stderr, "Failed to set country: %s\n", country);
+                        event_destroy(event);
+                        xmlFree(country);
+                        xmlFreeDoc(filePointer);
+                        return 4;
+                    }
+                    xmlFree(country);
+                }
+                else if ((!xmlStrcmp(currentAttribute->name, (const xmlChar *) "city")))
+                {
+                    xmlChar *city = xmlNodeGetContent(currentAttribute);
+                    if (!event_set_city(event, (const char *) city))
+                    {
+                        fprintf(stderr, "Failed to set city: %s\n", city);
+                        event_destroy(event);
+                        xmlFree(city);
+                        xmlFreeDoc(filePointer);
+                        return 4;
+                    }
+                    xmlFree(city);
+                }
+
+                currentAttribute = currentAttribute->next;
+            }
+        }
+        currentNode = currentNode->next;
+    }
+
+    *evt = event;
+
+    xmlFreeDoc(filePointer);
+    return 0;
+}
+
+int parse_news_file(const char *filename, FileMetadata *metadata, NEWS **news)
+{
+    if (filename == NULL || metadata == NULL)
+    {
+        return 1; // Invalid arguments
+    }
+
+    NEWS *dest = news_create();
+    if (dest == NULL)
+    {
+        char message[100];
+        snprintf(message, sizeof message, "Failed to create event for file: %s", filename);
+        log_message(ERROR, "parser", message);
+        return 2;
+    }
+
+    xmlDocPtr filePointer = xmlParseFile(filename);
+    if (filePointer == NULL)
+    {
+        fprintf(stderr, "Failed to parse XML file: %s\n", filename);
+        news_destroy(dest);
+        return 3;
+    }
+
+    xmlNodePtr root = xmlDocGetRootElement(filePointer);
+    if (root == NULL)
+    {
+        fprintf(stderr, "Empty XML document: %s\n", filename);
+        news_destroy(dest);
+        xmlFreeDoc(filePointer);
+        return 3;
+    }
+
+    if (xmlStrcmp(root->name, (const xmlChar *) "newsset"))
+    {
+        fprintf(stderr, "Invalid root element in XML document: %s\n", filename);
+        news_destroy(dest);
+        xmlFreeDoc(filePointer);
+        return 3;
+    }
+
+    news_set_date(dest, &metadata->date);
+    news_set_identifier(dest, metadata->identifier);
+    if (!news_set_language(dest, &metadata->language))
+    {
+        fprintf(stderr, "Failed to set language for news: %s\n", filename);
+        news_destroy(dest);
+        xmlFreeDoc(filePointer);
+        return 4;
+    }
+
+    xmlNodePtr currentNode = root->xmlChildrenNode;
+    while (currentNode != NULL)
+    {
+        // fprintf(stdout, "[DEBUG] currentNode->name: %s\n", currentNode->name);
+
+        if (!xmlStrcmp(currentNode->name, (const xmlChar *) "news"))
+        {
+            xmlNodePtr currentAttribute = currentNode->xmlChildrenNode;
+            while (currentAttribute != NULL)
+            {
+                if ((!xmlStrcmp(currentAttribute->name, (const xmlChar *) "tags")))
+                {
+                    if (!process_tags(dest, filePointer, currentAttribute, metadata->type))
+                    {
+                        fprintf(stderr, "Failed to process tags for news: %s\n", filename);
+                        news_destroy(dest);
+                        return 3;
+                    }
+                }
+                else if ((!xmlStrcmp(currentAttribute->name, (const xmlChar *) "author")))
+                {
+                    //Author id="name"
+                    xmlChar *author = xmlGetProp(currentAttribute, (const xmlChar *) "id");
+                    if (!news_set_author(dest, (const char *) author))
+                    {
+                        fprintf(stderr, "Failed to set author: %s\n", author);
+                        xmlFree(author);
+                        xmlFreeDoc(filePointer);
+                        news_destroy(dest);
+                        return 4;
+                    }
+                    xmlFree(author);
+                }
+
+                currentAttribute = currentAttribute->next;
+            }
+        }
+        currentNode = currentNode->next;
+    }
+
+    if (news_get_author(dest) == NULL)
+    {
+        news_set_author(dest, "FSFE Team");
+    }
+
+    *news = dest;
+
+    xmlFreeDoc(filePointer);
+    return 0;
+}

@@ -39,16 +39,6 @@ void news_destroy(NEWS *news);
 
 void news_clear(NEWS *news);
 
-int news_populate(NEWS *             news,
-                  const date *       _date,
-                  const char *       author,
-                  Language *language,
-                  const char *const *translators,
-                  size_t             translators_count,
-                  const char *const *tags,
-                  size_t             tags_count,
-                  char*             identifier);
-
 
 int news_set_identifier(NEWS *news, char * identifier);
 

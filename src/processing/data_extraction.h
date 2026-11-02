@@ -16,27 +16,21 @@
      along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
-#include <dirent.h>
-#include <errno.h>
-#include <stdio.h>
-#include <string.h>
+
 
 #include "date.h"
 #include "contentType.h"
 #include "languages.h"
+#include "types/complex/dataArchive.h"
 
-
-#define DEBUG 42
 
 typedef struct
 {
     enum_content_type type;
-    date date;
-    Language language;
-    char* identifier;
+    date              date;
+    Language          language;
+    char *            identifier;
+} FileMetadata;
 
-}FileMetadata;
 
-
-int analyze_dir(char *buff, const enum_content_type type, const date *begin, const date *end,
-                const int verbose);
+int analyze_dir(DataArchive *archive, char *buff, const enum_content_type type, const date *begin, const date *end);

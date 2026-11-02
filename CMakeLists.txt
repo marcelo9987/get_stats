@@ -28,7 +28,9 @@ add_executable(get_stats
         src/processing/data_extraction.h
         src/logging/logger.c
         src/logging/logger.h
-        src/types/complex/dataArchive.h)
+        src/types/complex/dataArchive.h
+        src/processing/parser.c
+        src/processing/parser.h)
 
 target_include_directories(get_stats PRIVATE . src)
 
@@ -40,7 +42,9 @@ add_executable(data_structures_test
         src/languages.c
         src/types/basic/news.c
         src/types/complex/vectors/eventVector.c
-        src/types/complex/vectors/newsVector.c)
+        src/types/complex/vectors/newsVector.c
+        src/processing/parser.c
+        src/processing/parser.h)
 
 target_link_libraries(get_stats PRIVATE LibXml2::LibXml2)
 target_include_directories(data_structures_test PRIVATE src)

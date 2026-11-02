@@ -41,11 +41,6 @@ void event_destroy(EVENT *event);
 
 void event_clear(EVENT *event);
 
-
-int event_populate(EVENT *event, const date *_date, const char *series, const char *country, const char *city,
-                   const Language *language,
-                   const char *const *tag, size_t tags_count, char *identifier);
-
 int event_set_identifier(EVENT *event, char* identifier);
 
 int event_set_date(EVENT *event, const date *date);
@@ -76,4 +71,6 @@ const char *event_get_tag(const EVENT *event, size_t index);
 char *event_get_identifier(const EVENT *event);
 
 
+
 int event_print(const EVENT *event, FILE *output);
+

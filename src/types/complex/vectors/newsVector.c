@@ -107,23 +107,23 @@ int news_vector_push(NEWS_VECTOR *vector, const NEWS *news)
 {
     if (vector == NULL || news == NULL)
     {
-        return 0;
+        return 1;
     }
 
     NEWS *copy = news_clone(news);
     if (copy == NULL)
     {
-        return 0;
+        return 1;
     }
 
     if (vector->size == vector->capacity && !grow(vector))
     {
         news_destroy(copy);
-        return 0;
+        return 1;
     }
 
     vector->data[vector->size++] = copy;
-    return 1;
+    return 0;
 }
 
 const NEWS *news_vector_at(const NEWS_VECTOR *vector, size_t index)

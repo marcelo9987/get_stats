@@ -159,68 +159,6 @@ void event_destroy(EVENT *event)
     }
 }
 
-int event_populate(EVENT *            event,
-                   const date *       _date,
-                   const char *       series,
-                   const char *       country,
-                   const char *       city,
-                   const Language *   language,
-                   const char *const *tags,
-                   size_t             tags_count,
-                   char *             identifier)
-{
-    if (event == NULL || series == NULL || _date == NULL || language == NULL ||
-        identifier == NULL)
-    {
-        return 0;
-    }
-
-    date *date_copy = malloc(sizeof(*date_copy));
-    if (date_copy == NULL)
-    {
-        return 0;
-    }
-    *date_copy = *_date;
-
-
-    EVENT temporary      = {0};
-    temporary.date       = date_copy;
-    temporary.series     = duplicate_string(series);
-    temporary.country    = country == NULL ? duplicate_string("Unknown") : duplicate_string(country);
-    /*duplicate_string(country);*/
-    temporary.city       = city == NULL ? duplicate_string("Unknown") : duplicate_string(city);
-    temporary.identifier = duplicate_string(identifier);
-
-    Language *language_copy = malloc(sizeof(*language_copy));
-    if (language_copy == NULL)
-    {
-        event_clear(&temporary);
-        return 0;
-    }
-
-    *language_copy = *language;
-
-    temporary.language = language_copy;
-
-    if (temporary.series == NULL || temporary.country == NULL || temporary.city == NULL ||
-        temporary.identifier == NULL)
-    {
-        event_clear(&temporary);
-        return 0;
-    }
-
-    if (!duplicate_strings(&temporary.tags, tags, tags_count))
-    {
-        event_clear(&temporary);
-        return 0;
-    }
-    temporary.tags_count = tags_count;
-
-    event_clear(event);
-    *event = temporary;
-    return 1;
-}
-
 
 EVENT *event_clone(const EVENT *source)
 {
@@ -350,6 +288,7 @@ int event_set_series(EVENT *event, const char *series)
 {
     if (event == NULL)
     {
+        fprintf(stderr, "event_set_series: event is NULL\n");
         return 0;
     }
 
@@ -502,7 +441,7 @@ int event_print(const EVENT *event, FILE *output)
         return 0;
     }
     fprintf(output, "Date: %04d-%02d-%02d\n", event->date->year, event->date->month, event->date->day);
-    fprintf(output, "Identifier: %zu\n", event->identifier);
+    fprintf(output, "Identifier: %s\n", event->identifier);
     fprintf(output, "Series: %s\n", display_string(event->series));
     fprintf(output, "Country: %s\n", display_string(event->country));
     fprintf(output, "City: %s\n", display_string(event->city));
