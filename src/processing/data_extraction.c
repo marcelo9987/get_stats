@@ -122,7 +122,7 @@ static int is_xml_file(const char *filename)
     log_message(DEBUG,"extraction", message);
     free(message);
 
-    return strncmp(dot, ".xml", 4) == 0;
+    return (strncmp(dot, ".xml\0", 5) == 0) || (strncmp(dot, ".xhtml\0", 6) == 0);
 }
 
 
@@ -180,17 +180,19 @@ int analyze_dir(DataArchive *archive, char *    buff, const enum_content_type ty
             continue;
         }
 
+        if (file->d_name[0] == '.')
+        {
+            char message[100];
+            snprintf(message, sizeof message, "File %s is a hidden file, skipping", file->d_name);
+            log_message(INFO,"extraction", message);
+            continue;
+        }
+
         // end of checks. Valid file name, proceed with extraction
         FileMetadata metadata = {0};
         // EVENT *ev = event_create();
 
         strcpy(name, file->d_name);
-
-        if (strncmp(name, ".news", 5) == 0)
-        {
-            // Remove only the leading dot; keep the language and XML suffix.
-            memmove(name, name + 1, strlen(name));
-        }
 
 
         const date date_extracted = date_from_filename(name, type);
@@ -259,10 +261,11 @@ int analyze_dir(DataArchive *archive, char *    buff, const enum_content_type ty
 
         EVENT *ev = NULL;
         NEWS *news = NULL;
+        int op_result = 9;
         switch (type)
         {
             case CONTENT_NEWS:
-                int op_result = parse_news_file(full_path, &metadata, &news);
+                op_result = parse_news_file(full_path, &metadata, &news);
                 if (op_result != 0)
                 {
                     if (op_result == 1)
@@ -301,31 +304,24 @@ int analyze_dir(DataArchive *archive, char *    buff, const enum_content_type ty
                 news_destroy(news);
                 break;
             case CONTENT_EVENTS:
-                // if (parse_event_file(full_path, &metadata, &ev))
-                // {
-                //     fprintf(stderr, "Failed to process event file: %s\n", full_path);
-                //     event_destroy(ev);
-                //     free(full_path);
-                //     continue;
-                // }
-                // event_vector_push(archive->event_vector, ev);
 
-                int op_result_event = parse_event_file(full_path, &metadata, &ev);
-                if (op_result_event != 0)
+
+                op_result = parse_event_file(full_path, &metadata, &ev);
+                if (op_result != 0)
                 {
-                    if (op_result_event == 1)
+                    if (op_result == 1)
                     {
                         fprintf(stderr, "Invalid arguments for parsing event file: %s\n", full_path);
                     }
-                    else if (op_result_event == 2)
+                    else if (op_result == 2)
                     {
                         fprintf(stderr, "Failed to create event object for file: %s\n", full_path);
                     }
-                    else if (op_result_event == 3)
+                    else if (op_result == 3)
                     {
                         fprintf(stderr, "XML related error: %s\n", full_path);
                     }
-                    else if (op_result_event == 4)
+                    else if (op_result == 4)
                     {
                         fprintf(stderr, "Failed when manipulating event object: %s\n", full_path);
                     }

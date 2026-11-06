@@ -184,7 +184,7 @@ int parse_news_file(const char *filename, FileMetadata *metadata, NEWS **news)
         return 3;
     }
 
-    if (xmlStrcmp(root->name, (const xmlChar *) "newsset"))
+    if (xmlStrcmp(root->name, (const xmlChar *) "html"))
     {
         fprintf(stderr, "Invalid root element in XML document: %s\n", filename);
         news_destroy(dest);
@@ -207,24 +207,20 @@ int parse_news_file(const char *filename, FileMetadata *metadata, NEWS **news)
     {
         // fprintf(stdout, "[DEBUG] currentNode->name: %s\n", currentNode->name);
 
-        if (!xmlStrcmp(currentNode->name, (const xmlChar *) "news"))
-        {
-            xmlNodePtr currentAttribute = currentNode->xmlChildrenNode;
-            while (currentAttribute != NULL)
-            {
-                if ((!xmlStrcmp(currentAttribute->name, (const xmlChar *) "tags")))
+
+                if ((!xmlStrcmp(currentNode->name, (const xmlChar *) "tags")))
                 {
-                    if (!process_tags(dest, filePointer, currentAttribute, metadata->type))
+                    if (!process_tags(dest, filePointer, currentNode, metadata->type))
                     {
                         fprintf(stderr, "Failed to process tags for news: %s\n", filename);
                         news_destroy(dest);
                         return 3;
                     }
                 }
-                else if ((!xmlStrcmp(currentAttribute->name, (const xmlChar *) "author")))
+                else if ((!xmlStrcmp(currentNode->name, (const xmlChar *) "author")))
                 {
                     //Author id="name"
-                    xmlChar *author = xmlGetProp(currentAttribute, (const xmlChar *) "id");
+                    xmlChar *author = xmlGetProp(currentNode, (const xmlChar *) "id");
                     if (!news_set_author(dest, (const char *) author))
                     {
                         fprintf(stderr, "Failed to set author: %s\n", author);
@@ -236,9 +232,8 @@ int parse_news_file(const char *filename, FileMetadata *metadata, NEWS **news)
                     xmlFree(author);
                 }
 
-                currentAttribute = currentAttribute->next;
-            }
-        }
+
+
         currentNode = currentNode->next;
     }
 
