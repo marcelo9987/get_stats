@@ -135,7 +135,7 @@ const NEWS *news_vector_at(const NEWS_VECTOR *vector, size_t index)
     return vector->data[index];
 }
 
-NEWS *news_vector_clone_at(const NEWS_VECTOR *vector, size_t index)
+NEWS *news_vector_clone_at(const NEWS_VECTOR * vector, size_t index)
 {
     const NEWS *news = news_vector_at(vector, index);
     return news_clone(news);

@@ -27,7 +27,7 @@
 
 #include <argp.h>
 
-const char *argp_program_version = "getStats 1,0";
+const char *argp_program_version = "getStats 0.1.5";
 const char *argp_program_bug_address = "<marcelo.fm@fsfe.org>";
 
 static char doc[] = "getStats -- A program for getting pages stats built for the FSFE website.";
@@ -46,6 +46,14 @@ static struct argp_option options[] =
     {0}
 };
 
+/**
+ *
+ * @param arg String with the date information. Format YYYY-MM(-DD)? is expected,
+ * @param year
+ * @param month
+ * @param day
+ * @return 0 on success, -1 on error
+ */
 static int parse_date(const char *arg, int *year, int *month, int *day)
 {
     char extra;

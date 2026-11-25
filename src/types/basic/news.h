@@ -40,7 +40,7 @@ void news_destroy(NEWS *news);
 void news_clear(NEWS *news);
 
 
-int news_set_identifier(NEWS *news, char * identifier);
+int news_set_identifier(NEWS *news, const char * identifier);
 
 int news_set_date(NEWS *news, const date *date);
 

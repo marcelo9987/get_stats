@@ -73,7 +73,7 @@ static int replace_string(char **target, const char *value)
 
 static int duplicate_strings(char ***           out,
                              const char *const *source,
-                             size_t             count)
+                             const size_t             count)
 {
     if (out == NULL || (count > 0 && source == NULL))
     {
@@ -246,7 +246,7 @@ NEWS *news_clone(const NEWS *source)
 }
 
 
-int news_set_identifier(NEWS *news, char* identifier)
+int news_set_identifier(NEWS *news, const char* identifier)
 {
     if (news == NULL || identifier == NULL)
     {

@@ -1,6 +1,6 @@
 /*
-get_stats
-     Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
+    logger.c
+     Copyright (C) 2026  Marcelo Fort Muñoz
 
      SPDX-License-Identifier: GPL-3.0-or-later
      SPDX-FileCopyrightText: 2026 Marcelo F.M.

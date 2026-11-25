@@ -1,8 +1,8 @@
 /*
-   get_stats
-     Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
+   logger.h
+     Copyright (C) 2026  Marcelo Fort Muñoz
 
-     SPDX-License-Identifier: GPL-3.0-or-later
+     SPDX-License-Identifier: AGPL-3.0-or-later
      SPDX-FileCopyrightText: 2026 Marcelo F.M.
 
 
@@ -20,7 +20,7 @@
      along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// inspirated from : https://dev.to/scovl/creating-a-robust-logging-system-in-c-2fg6#the-need-for-logging
+// see also : https://dev.to/scovl/creating-a-robust-logging-system-in-c-2fg6#the-need-for-logging
 #pragma once
 
 typedef enum { DEBUG, INFO, WARNING, ERROR } LogLevel;

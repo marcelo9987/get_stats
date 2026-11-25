@@ -90,13 +90,14 @@ int main(int argc, char *argv[])
 
     if (arguments.directory == NULL)
     {
-        fprintf(stderr, "A directory is required\n");
+        log_message(ERROR, "main", "A directory is required");
         return EXIT_FAILURE;
     }
 
     if (!date_range_is_valid(&arguments))
     {
-        fprintf(stderr, "End date must not be before begin date\n");
+        // fprintf(stderr, "End date must not be before begin date\n");
+        log_message(ERROR, "main", "End date must not be before begin date");
         return EXIT_FAILURE;
     }
 
@@ -117,14 +118,15 @@ int main(int argc, char *argv[])
 
     news_vector_create(&archive->news_vector, 5);
     event_vector_create(&archive->event_vector, 5);
-    // year_data *year_stats      = malloc(sizeof(year_data) * number_of_years);
-    // if (year_stats == NULL)
-    // {
-    // fprintf(stderr, "CRITICAL: Could not allocate statistics\n");
-    // return EXIT_FAILURE;
-    // }
-
     /*
+     year_data *year_stats      = malloc(sizeof(year_data) * number_of_years);
+    if (year_stats == NULL)
+    {
+    fprintf(stderr, "CRITICAL: Could not allocate statistics\n");
+    return EXIT_FAILURE;
+    }
+
+
     for (int i = 0; i < number_of_years; i++)
     {
         if (create_statistics(&year_stats[i]) ==-1)
@@ -133,7 +135,8 @@ int main(int argc, char *argv[])
             free(year_stats);
             return EXIT_FAILURE;
         }
-    }*/
+    }
+    */
 
     for (int year = arguments.begin_year; year <= arguments.end_year; year++)
     {
@@ -147,12 +150,17 @@ int main(int argc, char *argv[])
 
             const int n = snprintf(buf, sizeof buf, "%s%s%d", arguments.directory, subdirs[type], year);
 
+
+
+
 #ifdef DEBUG
             fprintf(stdout, "[DEBUG] Scanning directory: %s\n", buf);
 #endif
+
             if (n < 0 || (size_t) n >= sizeof buf)
             {
-                fprintf(stderr, "Pathname too long\n");
+
+                log_message(ERROR, "main", "Directory path is too long");
                 return EXIT_FAILURE;
             }
 
@@ -160,7 +168,7 @@ int main(int argc, char *argv[])
             if (archive == NULL)
             {
                 log_message(ERROR, "main", "Failed to allocate memory for DataArchive");
-                return 2;
+                return EXIT_FAILURE;
             }
 
 
