@@ -1,33 +1,33 @@
+/*
+   get_stats
+     Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
+     contact@fsfe.org, marcelo.fm@fsfe.org
+
+     SPDX-License-Identifier: GPL-3.0-or-later
+     SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
+
+
+     This program is free software: you can redistribute it and/or modify
+     it under the terms of the GNU General Public License as published by
+     the Free Software Foundation, either version 3 of the License, or
+     (at your option) any later version.
+
+     This program is distributed in the hope that it will be useful,
+     but WITHOUT ANY WARRANTY; without even the implied warranty of
+     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+     GNU General Public License for more details.
+
+     You should have received a copy of the GNU General Public License
+     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 //arguments.c
 
-/*
-    Copyright (C) 2026  FSFE, Marcelo F.M.
-    contact@fsfe.org, marcelo.fm@fsfe.org
-
-    SPDX-License-Identifier: GPL-3.0-or-later
-    SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
-
-
-    This program is free software: you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation, either version 3 of the License, or
-    (at your option) any later version.
-
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
-*/
-
-#include "arguments.h"
+#include "src/arguments.h"
 
 #include <argp.h>
 
-const char *argp_program_version = "getStats 1,0";
+const char *argp_program_version = "getStats 0.1.5";
 const char *argp_program_bug_address = "<marcelo.fm@fsfe.org>";
 
 static char doc[] = "getStats -- A program for getting pages stats built for the FSFE website.";
@@ -46,6 +46,14 @@ static struct argp_option options[] =
     {0}
 };
 
+/**
+ *
+ * @param arg String with the date information. Format YYYY-MM(-DD)? is expected,
+ * @param year
+ * @param month
+ * @param day
+ * @return 0 on success, -1 on error
+ */
 static int parse_date(const char *arg, int *year, int *month, int *day)
 {
     char extra;
@@ -170,6 +178,10 @@ void parse_arguments(const int argc, char **argv, struct arguments *arguments)
     static struct argp argp = {.options = options, .parser = parse_options,.args_doc = args_docs,.doc = doc};
 
     argp_parse(&argp, argc, argv, 0, 0, arguments);
-
+    if (arguments->scan_events == 0 && arguments->scan_news == 0)
+    {
+        arguments->scan_events = 1;
+        arguments->scan_news = 1;
+    }
 
 }
