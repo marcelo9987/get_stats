@@ -143,6 +143,27 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
             {
                 argp_usage(state);
             }
+            if (!arguments->scan_events && !arguments->scan_news)
+            {
+                arguments->scan_events = 1;
+                arguments->scan_news = 1;
+            }
+
+#ifdef DEBUG
+            fprintf(stdout,"[DEBUG] Pass though ARGP_KEY_END\n");
+            fprintf(stdout,"[DEBUG] Arguments: directory: %s, begin: %d-%d-%d, end: %d-%d-%d, scan_news: %d, scan_events: %d, verbose: %d\n",
+                    arguments->directory,
+                    arguments->begin_year,
+                    arguments->begin_month,
+                    arguments->begin_day,
+                    arguments->end_year,
+                    arguments->end_month,
+                    arguments->end_day,
+                    arguments->scan_news,
+                    arguments->scan_events,
+                    arguments->verbose);
+#endif
+
             break;
 
         default:
