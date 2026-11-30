@@ -23,6 +23,7 @@
 
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdio.h>
 
@@ -64,13 +65,16 @@ const char *event_get_country(const EVENT *event);
 
 const char *event_get_city(const EVENT *event);
 
+const Language event_get_language(const EVENT *event);
+
 size_t event_get_tag_count(const EVENT *event);
 
 const char *event_get_tag(const EVENT *event, size_t index);
 
 char *event_get_identifier(const EVENT *event);
 
+bool event_is_valid_date(const EVENT *event);
+
 
 
 int event_print(const EVENT *event, FILE *output);
-

@@ -23,12 +23,14 @@
 
 #include "types/basic/event.h"
 
+#include <stdbool.h>
 #include <errno.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "languages.h"
 
+//--
 
 // ReSharper disable once CppClassNeverUsed
 struct event
@@ -370,6 +372,17 @@ int event_add_tag(EVENT *event, const char *tag)
     return 1;
 }
 
+bool event_is_valid_date(const EVENT *event)
+{
+    if (event == NULL || event->date == NULL)
+    {
+        return false;
+    }
+
+    const date d = *(event->date);
+    return d.year > 0 && d.month > 0 && d.month <= 12 && d.day > 0 && d.day <= 31;
+}
+
 date event_get_date(const EVENT *event)
 {
     if (event == NULL || event->date == NULL)
@@ -407,6 +420,15 @@ const char *event_get_city(const EVENT *event)
     return event->city;
 }
 
+const Language event_get_language(const EVENT *event)
+{
+    if (event == NULL)
+    {
+        return LANG_UNKNOWN;
+    }
+    return *(event->language);
+}
+
 size_t event_get_tag_count(const EVENT *event)
 {
     if (event == NULL)
@@ -418,7 +440,7 @@ size_t event_get_tag_count(const EVENT *event)
 
 const char *event_get_tag(const EVENT *event, size_t index)
 {
-    if (event == NULL || index >= event->tags_count)
+    if (event == NULL || index >= event->tags_count || index < 0)
     {
         return NULL;
     }
@@ -435,6 +457,32 @@ char *event_get_identifier(const EVENT *event)
 }
 
 int event_print(const EVENT *event, FILE *output)
+{
+    if (event == NULL || output == NULL || event->date == NULL)
+    {
+        return 0;
+    }
+    fprintf(output, "Date: %04d-%02d-%02d\n", event->date->year, event->date->month, event->date->day);
+    fprintf(output, "Identifier: %s\n", event->identifier);
+    fprintf(output, "Series: %s\n", display_string(event->series));
+    fprintf(output, "Country: %s\n", display_string(event->country));
+    fprintf(output, "City: %s\n", display_string(event->city));
+    fprintf(output, "Tags:");
+
+    for (size_t i = 0; i < event->tags_count; i++)
+    {
+        fprintf(output, " %s", display_string(event->tags[i]));
+        if (i < event->tags_count - 1)
+        {
+            fprintf(output, ",");
+        }
+    }
+    fprintf(output, "\n");
+
+    return ferror(output) == 0;
+}
+
+int event_process(const EVENT *event, FILE *output)//, )
 {
     if (event == NULL || output == NULL || event->date == NULL)
     {

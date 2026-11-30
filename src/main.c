@@ -197,6 +197,7 @@ int main(int argc, char *argv[])
         const EVENT *ev = event_vector_at(archive->event_vector, i);
         if (ev != NULL)
         {
+
             fprintf(stdout, "Event %zu:\n", i + 1);
             event_print(ev, stdout);
             if (errno==EINVAL)
