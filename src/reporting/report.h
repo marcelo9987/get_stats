@@ -1,7 +1,7 @@
 #pragma once
 
 #include <stddef.h>
-#include "event.h"
+#include "types/basic/event.h"
 
 typedef enum {
     GROUP_YEAR,
@@ -37,7 +37,7 @@ void report_config_free(ReportConfig *config);
 
 /* Tree construction */
 GroupNode *report_build(
-    const struct event *events,
+    const struct event *const *events,
     size_t events_count,
     const ReportConfig *config
 );

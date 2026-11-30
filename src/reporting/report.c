@@ -463,7 +463,7 @@ static int insert_event(
  * -------------------------------------------------- */
 
 GroupNode *report_build(
-    const struct event *events,
+    const struct event *const *events,
     size_t              events_count,
     const ReportConfig *config
 )
@@ -485,7 +485,7 @@ GroupNode *report_build(
 
     for (size_t i = 0; i < events_count; i++)
     {
-        if (insert_event(root, &events[i], config, 0) != 0)
+        if (insert_event(root, events[i], config, 0) != 0)
         {
             report_free(root);
             return NULL;

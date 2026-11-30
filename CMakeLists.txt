@@ -34,6 +34,23 @@ add_executable(get_stats
 
 target_include_directories(get_stats PRIVATE . src)
 
+add_executable(get_stats_report
+        src/main_report.c
+        src/arguments.c
+        src/languages.c
+        src/types/complex/vectors/eventVector.c
+        src/types/complex/vectors/newsVector.c
+        src/types/basic/event.c
+        src/types/basic/news.c
+        src/processing/data_extraction.c
+        src/processing/parser.c
+        src/reporting/report.c
+        src/logging/logger.c)
+
+target_include_directories(get_stats_report PRIVATE . src)
+target_link_libraries(get_stats_report PRIVATE LibXml2::LibXml2)
+target_compile_options(get_stats_report PRIVATE -Wall -Wextra -Wpedantic)
+
 enable_testing()
 
 add_executable(data_structures_test
