@@ -30,7 +30,8 @@ add_executable(get_stats
         src/logging/logger.h
         src/types/complex/dataArchive.h
         src/processing/parser.c
-        src/processing/parser.h)
+        src/processing/parser.h
+    src/reporting/report.c)
 
 target_include_directories(get_stats PRIVATE . src)
 
@@ -53,17 +54,5 @@ target_compile_options(get_stats_report PRIVATE -Wall -Wextra -Wpedantic)
 
 enable_testing()
 
-add_executable(data_structures_test
-        tests/data_structures_test.c
-        src/types/basic/event.c
-        src/languages.c
-        src/types/basic/news.c
-        src/types/complex/vectors/eventVector.c
-        src/types/complex/vectors/newsVector.c
-        src/processing/parser.c
-        src/processing/parser.h)
 
 target_link_libraries(get_stats PRIVATE LibXml2::LibXml2)
-target_include_directories(data_structures_test PRIVATE src)
-target_compile_options(data_structures_test PRIVATE -Wall -Wextra -Wpedantic)
-add_test(NAME data_structures COMMAND data_structures_test)

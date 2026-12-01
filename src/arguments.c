@@ -26,6 +26,7 @@
 #include "src/arguments.h"
 
 #include <argp.h>
+#include <stdlib.h>
 
 const char *argp_program_version = "getStats 0.1.5";
 const char *argp_program_bug_address = "<marcelo.fm@fsfe.org>";
@@ -39,6 +40,7 @@ static struct argp_option options[] =
     {.name = "help",.key = 'h',.arg = 0,.flags = 0,.doc = "Show this help message"},
     {.name = "scan-news",.key = 'N',.arg = 0,.flags = 0,.doc = "Scan news files"},
     {.name = "scan-events",.key = 'E',.arg = 0,.flags = 0,.doc = "Scan events files"},
+    {.name="group",.key='g',.arg="DIM[,DIM...]",.flags=0,.doc="Comma-separated list of dimensions to group by"},
     {.name = "verbose",.key = 'v',.arg = 0,.flags = 0,.doc = "Display more detailed information on output"},
     {.name = "directory", .key = 'd',.arg = "DIR",.flags = 0,.doc = "Where is the folder located"},
     {.name = "begin",.key = 'b',.arg = "BEGIN",.flags = 0,.doc = "Year-Month starting to count"},
@@ -104,6 +106,15 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
             arguments->verbose = 1;
             break;
 
+        case 'g':
+            if (report_config_parse(arguments->reporting_config, arg) != 0)
+            {
+                fprintf(stderr, "Error: invalid grouping configuration '%s'.\n",
+                        arg);
+                argp_usage(state);
+                return -1;
+            }
+            break;
 
         case 'd':
             arguments->directory = arg;

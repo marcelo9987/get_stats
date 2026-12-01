@@ -23,6 +23,7 @@
 
 //arguments.h
 #pragma once
+#include "reporting/report.h"
 
 /**
  * @brief Structure to hold command-line arguments.
@@ -34,6 +35,7 @@ struct arguments
     int end_year, end_month, end_day;
     int scan_news, scan_events;
     int verbose;
+    ReportConfig *reporting_config;
 };
 
 /**

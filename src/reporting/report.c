@@ -82,6 +82,7 @@ int report_config_parse(
 {
     if (config == NULL || input == NULL || *input == '\0')
     {
+        fprintf(stderr, "Error: invalid configuration input, NULL or empty string.\n");
         return -1;
     }
 
@@ -115,7 +116,9 @@ int report_config_parse(
 
         if (dimension_from_string(token, &dimension) != 0)
         {
-            goto error;
+            free(copy);
+            report_config_free(config);
+            return -1;
         }
 
         /* Avoid repeated dimensions */
@@ -123,7 +126,9 @@ int report_config_parse(
         {
             if (config->dimensions[i] == dimension)
             {
-                goto error;
+                free(copy);
+                report_config_free(config);
+                return -1;
             }
         }
 
@@ -138,7 +143,9 @@ int report_config_parse(
 
             if (tmp == NULL)
             {
-                goto error;
+                free(copy);
+                report_config_free(config);
+                return -1;
             }
 
             config->dimensions = tmp;
@@ -160,9 +167,7 @@ int report_config_parse(
     return 0;
 
 error:
-    free(copy);
-    report_config_free(config);
-    return -1;
+
 }
 
 void report_config_free(ReportConfig *config)

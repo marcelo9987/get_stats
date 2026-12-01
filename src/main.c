@@ -36,29 +36,15 @@
 #include "processing/data_extraction.h"
 #include "reporting/report.h"
 
-#define NEWS_STRING "fsfe.org/news/"
+#define NEWS_STRING   "fsfe.org/news/"
 #define EVENTS_STRING "fsfe.org/events/"
 
 /* ------------------------------------------------------------------ */
 /* CLI helpers                                                        */
 /* ------------------------------------------------------------------ */
 
-static void print_report_usage(const char *program)
-{
-    fprintf(stderr,
-        "Usage: %s -d DIR [-E] [-N] [-b BEGIN] [-e END] --group DIM[,DIM...]\n\n"
-        "Scans the data directory and produces a grouped report for events.\n\n"
-        "Available grouping dimensions:\n"
-        "  year      Group by event year\n"
-        "  series    Group by event series\n"
-        "  tag       Group by event tag (overlapping)\n"
-        "  country   Group by country\n"
-        "  city      Group by city\n"
-        "  language  Group by language\n\n"
-        "Example:\n"
-        "  %s -d /path/to/data -E --group year,series,country\n",
-        program, program);
-}
+
+
 
 static int date_range_is_valid(const struct arguments *arguments)
 {
@@ -135,29 +121,10 @@ static int strip_group_arg(int argc, char *argv[])
 
 int main(int argc, char *argv[])
 {
-    /* ---- Extract --group before argp sees it ---- */
-
-    const char *group_spec = find_group_arg(argc, argv);
-
-    if (group_spec == NULL)
-    {
-        print_report_usage(argv[0]);
-        fprintf(stderr, "\nError: --group is required.\n");
-        return EXIT_FAILURE;
-    }
-
-    /* We need a copy because strip_group_arg mutates argv */
-    char *group_copy = strdup(group_spec);
-
-    if (group_copy == NULL)
-    {
-        fprintf(stderr, "Error: out of memory.\n");
-        return EXIT_FAILURE;
-    }
-
-    argc = strip_group_arg(argc, argv);
 
     /* ---- Parse standard arguments ---- */
+
+    ReportConfig reporting_config = {0};
 
     struct arguments arguments = {
         .directory    = NULL,
@@ -167,7 +134,8 @@ int main(int argc, char *argv[])
         .end_day      = 30,
         .scan_events  = 0,
         .scan_news    = 0,
-        .verbose      = 0
+        .verbose      = 0,
+        .reporting_config = &reporting_config,
     };
 
     init_logging("data.log");
@@ -175,6 +143,7 @@ int main(int argc, char *argv[])
     enable_module("main");
     enable_module("extraction");
     enable_module("parser");
+    enable_module("report");
 
 
     parse_arguments(argc, argv, &arguments);
@@ -182,14 +151,12 @@ int main(int argc, char *argv[])
     if (arguments.directory == NULL)
     {
         log_message(ERROR, "main", "A directory is required");
-        free(group_copy);
         return EXIT_FAILURE;
     }
 
     if (!date_range_is_valid(&arguments))
     {
         log_message(ERROR, "main", "End date must not be before begin date");
-        free(group_copy);
         return EXIT_FAILURE;
     }
 
@@ -203,18 +170,18 @@ int main(int argc, char *argv[])
 
     /* ---- Parse the grouping configuration ---- */
 
-    ReportConfig config = {0};
-
-    if (report_config_parse(&config, group_copy) != 0)
-    {
-        fprintf(stderr, "Error: invalid grouping configuration '%s'.\n",
-                group_copy);
-        print_report_usage(argv[0]);
-        free(group_copy);
-        return EXIT_FAILURE;
-    }
-
-    free(group_copy);
+    // ReportConfig config = {0};
+    //
+    // if (report_config_parse(&config, group_copy) != 0)
+    // {
+    //     fprintf(stderr, "Error: invalid grouping configuration '%s'.\n",
+    //             group_copy);
+    //     print_report_usage(argv[0]);
+    //     free(group_copy);
+    //     return EXIT_FAILURE;
+    // }
+    //
+    // free(group_copy);
 
     /* ---- Scan the data directory ---- */
 
@@ -225,7 +192,7 @@ int main(int argc, char *argv[])
     if (archive == NULL)
     {
         log_message(ERROR, "main", "Failed to allocate memory for DataArchive");
-        report_config_free(&config);
+        report_config_free(arguments.reporting_config);
         return EXIT_FAILURE;
     }
 
@@ -234,7 +201,6 @@ int main(int argc, char *argv[])
 
     news_vector_create(&archive->news_vector, 5);
     event_vector_create(&archive->event_vector, 5);
-
 
 
     for (int year = arguments.begin_year; year <= arguments.end_year; year++)
@@ -259,6 +225,10 @@ int main(int argc, char *argv[])
             {
 
                 log_message(ERROR, "main", "Directory path is too long");
+                event_vector_destroy(archive->event_vector);
+                news_vector_destroy(archive->news_vector);
+                free(archive);
+                report_config_free(arguments.reporting_config);
                 return EXIT_FAILURE;
             }
 
@@ -270,6 +240,7 @@ int main(int argc, char *argv[])
             }
 
 
+//--
 
             if (analyze_dir(archive, buf,
                             type,
@@ -285,46 +256,94 @@ int main(int argc, char *argv[])
                             }) == -1)
             {
                 fprintf(stderr, "CRITICAL: Could not analyze the directory\n");
+                event_vector_destroy(archive->event_vector);
+                news_vector_destroy(archive->news_vector);
+                free(archive);
+                report_config_free(arguments.reporting_config);
                 return EXIT_FAILURE;
             }
         }
     }
 
-    for (size_t i = 0; i < event_vector_size(archive->event_vector); i++)
-    {
-        const EVENT *ev = event_vector_at(archive->event_vector, i);
-        if (ev != NULL)
-        {
 
-            fprintf(stdout, "Event %zu:\n", i + 1);
-            event_print(ev, stdout);
-            if (errno==EINVAL)
-            {
-                // delete the event from the vector
-                fprintf(stderr, "[WARNING]: event %zu has invalid data!\n", i+ 1);
-                continue;
-            }
-            fprintf(stdout, "\n");
-        }
+    // --
+
+    size_t events_count = event_vector_size(archive->event_vector);
+
+    const EVENT **ev_ptrs = malloc(events_count * sizeof(const EVENT *));
+
+    if (ev_ptrs == NULL)
+    {
+        fprintf(stderr, "Error: out of memory.\n");
+        event_vector_destroy(archive->event_vector);
+        news_vector_destroy(archive->news_vector);
+        free(archive);
+        report_config_free(arguments.reporting_config);
     }
 
-    fprintf(stdout, "\n");
-    for (size_t i = 0; i < news_vector_size(archive->news_vector); i++)
+    for (size_t i = 0; i < events_count; i++)
     {
-        const NEWS *news = news_vector_at(archive->news_vector, i);
-        if (news != NULL)
-        {
-            fprintf(stdout, "News %zu:\n", i + 1);
-            news_print(news, stdout);
-            if (errno==EINVAL)
-            {
-                // delete the news from the vector
-                fprintf(stderr, "[WARNING]: news %zu has invalid data!\n", i+ 1);
-                continue;
-            }
-            fprintf(stdout, "\n");
-        }
+        ev_ptrs[i] = event_vector_at(archive->event_vector, i);
     }
+
+    GroupNode *root = report_build(ev_ptrs, events_count, arguments.reporting_config);
+
+    free(ev_ptrs);
+
+    if (root == NULL)
+    {
+        fprintf(stderr, "Error: could not build report.\n");
+        event_vector_destroy(archive->event_vector);
+        news_vector_destroy(archive->news_vector);
+        free(archive);
+        report_config_free(arguments.reporting_config);
+    }
+
+
+    fprintf(stdout, "\n=== Event Report ===\n");
+    fprintf(stdout, "Total events scanned: %zu\n\n", events_count);
+
+    report_print(root);
+
+
+    report_free(root);
+
+
+    // for (size_t i = 0; i < event_vector_size(archive->event_vector); i++)
+    // {
+    //     const EVENT *ev = event_vector_at(archive->event_vector, i);
+    //     if (ev != NULL)
+    //     {
+    //
+    //         fprintf(stdout, "Event %zu:\n", i + 1);
+    //         event_print(ev, stdout);
+    //         if (errno==EINVAL)
+    //         {
+    //             // delete the event from the vector
+    //             fprintf(stderr, "[WARNING]: event %zu has invalid data!\n", i+ 1);
+    //             continue;
+    //         }
+    //         fprintf(stdout, "\n");
+    //     }
+    // }
+    //
+    // fprintf(stdout, "\n");
+    // for (size_t i = 0; i < news_vector_size(archive->news_vector); i++)
+    // {
+    //     const NEWS *news = news_vector_at(archive->news_vector, i);
+    //     if (news != NULL)
+    //     {
+    //         fprintf(stdout, "News %zu:\n", i + 1);
+    //         news_print(news, stdout);
+    //         if (errno==EINVAL)
+    //         {
+    //             // delete the news from the vector
+    //             fprintf(stderr, "[WARNING]: news %zu has invalid data!\n", i+ 1);
+    //             continue;
+    //         }
+    //         fprintf(stdout, "\n");
+    //     }
+    // }
 
     event_vector_destroy(archive->event_vector);
     news_vector_destroy(archive->news_vector);
