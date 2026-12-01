@@ -37,6 +37,34 @@
 #define NEWS_STRING "fsfe.org/news/"
 #define EVENTS_STRING "fsfe.org/events/"
 
+static int date_range_is_valid(const struct arguments *arguments)
+{
+    if (arguments->end_year < arguments->begin_year)
+    {
+        return 0;
+    }
+
+    if (arguments->end_year == arguments->begin_year
+        && arguments->begin_month != 0
+        && arguments->end_month != 0
+        && arguments->end_month < arguments->begin_month)
+    {
+        return 0;
+    }
+
+    if (arguments->end_year == arguments->begin_year
+        && arguments->begin_month != 0
+        && arguments->end_month == arguments->begin_month
+        && arguments->begin_day != 0
+        && arguments->end_day != 0
+        && arguments->end_day < arguments->begin_day)
+    {
+        return 0;
+    }
+
+    return 1;
+}
+
 int main(int argc, char *argv[])
 {
     struct arguments arguments = {
@@ -50,6 +78,18 @@ int main(int argc, char *argv[])
 
     parse_arguments(argc, argv, &arguments);
 
+    if (arguments.directory == NULL)
+    {
+        fprintf(stderr, "A directory is required\n");
+        return EXIT_FAILURE;
+    }
+
+    if (!date_range_is_valid(&arguments))
+    {
+        fprintf(stderr, "End date must not be before begin date\n");
+        return EXIT_FAILURE;
+    }
+
     const int verbose = arguments.verbose;
 
 #ifdef DEBUG
@@ -62,6 +102,11 @@ int main(int argc, char *argv[])
 
     const int  number_of_years = arguments.end_year - arguments.begin_year + 1;
     year_data *year_stats      = malloc(sizeof(year_data) * number_of_years);
+    if (year_stats == NULL)
+    {
+        fprintf(stderr, "CRITICAL: Could not allocate statistics\n");
+        return EXIT_FAILURE;
+    }
 
     for (int i = 0; i < number_of_years; i++)
     {

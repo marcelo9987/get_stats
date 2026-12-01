@@ -1,27 +1,27 @@
-// statistics.h
-
 /*
-    Copyright (C) 2026  FSFE, Marcelo F.M.
-    contact@fsfe.org, marcelo.fm@fsfe.org
+   get_stats
+     Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
+     contact@fsfe.org, marcelo.fm@fsfe.org
 
-    SPDX-License-Identifier: GPL-3.0-or-later
-    SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
+     SPDX-License-Identifier: GPL-3.0-or-later
+     SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
 
 
-    This program is free software: you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation, either version 3 of the License, or
-    (at your option) any later version.
+     This program is free software: you can redistribute it and/or modify
+     it under the terms of the GNU General Public License as published by
+     the Free Software Foundation, either version 3 of the License, or
+     (at your option) any later version.
 
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
+     This program is distributed in the hope that it will be useful,
+     but WITHOUT ANY WARRANTY; without even the implied warranty of
+     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+     GNU General Public License for more details.
 
-    You should have received a copy of the GNU General Public License
-    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+     You should have received a copy of the GNU General Public License
+     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 
-*/
+// statistics.h
 
 #pragma once
 
@@ -29,6 +29,7 @@
 #include <dirent.h>
 
 #include "contentType.h"
+#include "date.h"
 #include "languages.h"
 
 // #define DEBUG 42
@@ -38,11 +39,6 @@ typedef struct
 {
     int file_count;
 } language_data;
-
-typedef struct
-{
-    int year, month, day;
-} date;
 
 typedef struct
 {
@@ -59,7 +55,7 @@ typedef struct
 typedef struct
 {
     year_statistics types[CONTENT_TYPE_COUNT];
-} year_data;
+} year_data;get_stats
 
 /**
  * Analyze a directory and update the statistics.
@@ -72,7 +68,7 @@ typedef struct
  *
  * @return 0 on success, -1 on error.
  */
-int analyze_dir(DIR *dir, year_statistics *stats, enum_content_type type, const date *begin, const date *end, int  verbose);
+//int analyze_dir(DIR *dir, year_statistics *stats, enum_content_type type, const date *begin, const date *end, int  verbose);
 
 /**
  * Create statistics empty structure for a year.

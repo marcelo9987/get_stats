@@ -1,27 +1,27 @@
-// languages.h
-
 /*
-    Copyright (C) 2026  FSFE, Marcelo F.M.
-    contact@fsfe.org, marcelo.fm@fsfe.org
+   get_stats
+     Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
+     contact@fsfe.org, marcelo.fm@fsfe.org
 
-    SPDX-License-Identifier: GPL-3.0-or-later
-    SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
+     SPDX-License-Identifier: GPL-3.0-or-later
+     SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
 
 
-    This program is free software: you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation, either version 3 of the License, or
-    (at your option) any later version.
+     This program is free software: you can redistribute it and/or modify
+     it under the terms of the GNU General Public License as published by
+     the Free Software Foundation, either version 3 of the License, or
+     (at your option) any later version.
 
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
+     This program is distributed in the hope that it will be useful,
+     but WITHOUT ANY WARRANTY; without even the implied warranty of
+     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+     GNU General Public License for more details.
 
-    You should have received a copy of the GNU General Public License
-    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+     You should have received a copy of the GNU General Public License
+     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
 
-*/
+// languages.h
 
 #pragma once
 
@@ -217,18 +217,18 @@ typedef enum
 
     LANG_COUNT,
     LANG_UNKNOWN
-} language;
+} Language;
 
 /**
  * Get a language name string from a language enum.
  * @param lang language of which to get the name.
  * @return name of lang in a string or "Unknown" if lang is invalid.
  */
-const char *language_name(language lang);
+const char *language_name(Language lang);
 
 /**
  * Get a language enum from a language code string.
  * @param code language code of which to get the language enum.
  * @return language enum corresponding to the code or LANG_UNKNOWN if code is invalid.
  */
-language language_from_code(const char *code);
+Language language_from_code(const char *code);

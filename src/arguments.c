@@ -1,51 +1,61 @@
+/*
+   get_stats
+     Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
+     contact@fsfe.org, marcelo.fm@fsfe.org
+
+     SPDX-License-Identifier: GPL-3.0-or-later
+     SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
+
+
+     This program is free software: you can redistribute it and/or modify
+     it under the terms of the GNU General Public License as published by
+     the Free Software Foundation, either version 3 of the License, or
+     (at your option) any later version.
+
+     This program is distributed in the hope that it will be useful,
+     but WITHOUT ANY WARRANTY; without even the implied warranty of
+     MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+     GNU General Public License for more details.
+
+     You should have received a copy of the GNU General Public License
+     along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 //arguments.c
 
-/*
-    Copyright (C) 2026  FSFE, Marcelo F.M.
-    contact@fsfe.org, marcelo.fm@fsfe.org
-
-    SPDX-License-Identifier: GPL-3.0-or-later
-    SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
-
-
-    This program is free software: you can redistribute it and/or modify
-    it under the terms of the GNU General Public License as published by
-    the Free Software Foundation, either version 3 of the License, or
-    (at your option) any later version.
-
-    This program is distributed in the hope that it will be useful,
-    but WITHOUT ANY WARRANTY; without even the implied warranty of
-    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-    GNU General Public License for more details.
-
-    You should have received a copy of the GNU General Public License
-    along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
-*/
-
-#include "arguments.h"
+#include "src/arguments.h"
 
 #include <argp.h>
+#include <stdlib.h>
 
-const char *argp_program_version = "getStats 1,0";
+const char *argp_program_version = "getStats 0.1.5";
 const char *argp_program_bug_address = "<marcelo.fm@fsfe.org>";
 
 static char doc[] = "getStats -- A program for getting pages stats built for the FSFE website.";
 
-static char args_docs[] = "DIR [STRING]";
+static char args_docs[] = "";
 
-static struct argp_option options[] = 
+static struct argp_option options[] =
 {
-    {.name = "help",.key = 'h',.arg = 0,.flags = 0,.doc = "Show this help message"},
-    {.name = "scan-news",.key = 'N',.arg = 0,.flags = 0,.doc = "Scan news files"},
-    {.name = "scan-events",.key = 'E',.arg = 0,.flags = 0,.doc = "Scan events files"},
-    {.name = "verbose",.key = 'v',.arg = 0,.flags = 0,.doc = "Display more detailed information on output"},
-    {.name = "directory", .key = 'd',.arg = "DIR",.flags = 0,.doc = "Where is the folder located"},
-    {.name = "begin",.key = 'b',.arg = "BEGIN",.flags = 0,.doc = "Year-Month starting to count"},
-    {.name = "end",.key = 'e',.arg = "END",.flags = 0,.doc = "Year-Month ending to count"},
+    {.name = "help",        .key = 'h', .arg = 0,               .flags = 0, .doc = "Show this help message"},
+    {.name = "scan-news",   .key = 'N', .arg = 0,               .flags = 0, .doc = "Scan news files"},
+    {.name = "scan-events", .key = 'E', .arg = 0,               .flags = 0, .doc = "Scan events files"},
+    {.name = "group",       .key = 'g', .arg = "DIM[,DIM...]",  .flags = 0, .doc="Comma-separated list of dimensions to group by"},
+    {.name = "verbose",     .key = 'v', .arg = 0,               .flags = 0, .doc = "Display more detailed information on output"},
+    {.name = "directory",   .key = 'd', .arg = "DIR",           .flags = 0, .doc = "Where is the folder located"},
+    {.name = "begin",       .key = 'b', .arg = "BEGIN",         .flags = 0, .doc = "Year-Month starting to count"},
+    {.name = "end",         .key = 'e', .arg = "END",           .flags = 0, .doc = "Year-Month ending to count"},
     {0}
 };
 
+/**
+ *
+ * @param arg String with the date information. Format YYYY-MM(-DD)? is expected,
+ * @param year
+ * @param month
+ * @param day
+ * @return 0 on success, -1 on error
+ */
 static int parse_date(const char *arg, int *year, int *month, int *day)
 {
     char extra;
@@ -96,11 +106,20 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
             arguments->verbose = 1;
             break;
 
+        case 'g':
+            if (report_config_parse(arguments->reporting_config, arg) != 0)
+            {
+                fprintf(stderr, "Error: invalid grouping configuration '%s'.\n",
+                        arg);
+                argp_usage(state);
+                return -1;
+            }
+            break;
 
         case 'd':
             arguments->directory = arg;
             break;
-        
+
         case 'h':
             argp_state_help(state, stdout, ARGP_HELP_STD_HELP);
             break;
@@ -170,6 +189,10 @@ void parse_arguments(const int argc, char **argv, struct arguments *arguments)
     static struct argp argp = {.options = options, .parser = parse_options,.args_doc = args_docs,.doc = doc};
 
     argp_parse(&argp, argc, argv, 0, 0, arguments);
-
+    if (arguments->scan_events == 0 && arguments->scan_news == 0)
+    {
+        arguments->scan_events = 1;
+        arguments->scan_news = 1;
+    }
 
 }
