@@ -1,6 +1,6 @@
 #    SPDX-License-Identifier: GPL-3.0-or-later
 #    SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
-cmake_minimum_required(VERSION 3.5)
+cmake_minimum_required(VERSION 3.31.6)
 project(get_stats C)
 
 set(CMAKE_C_STANDARD 11)
@@ -25,34 +25,10 @@ add_executable(get_stats
         src/types/basic/event.c
         src/types/basic/news.c
         src/processing/data_extraction.c
-        src/processing/data_extraction.h
         src/logging/logger.c
-        src/logging/logger.h
-        src/types/complex/dataArchive.h
         src/processing/parser.c
-        src/processing/parser.h
     src/reporting/report.c)
 
 target_include_directories(get_stats PRIVATE . src)
-
-add_executable(get_stats_report
-        src/main_report.c
-        src/arguments.c
-        src/languages.c
-        src/types/complex/vectors/eventVector.c
-        src/types/complex/vectors/newsVector.c
-        src/types/basic/event.c
-        src/types/basic/news.c
-        src/processing/data_extraction.c
-        src/processing/parser.c
-        src/reporting/report.c
-        src/logging/logger.c)
-
-target_include_directories(get_stats_report PRIVATE . src)
-target_link_libraries(get_stats_report PRIVATE LibXml2::LibXml2)
-target_compile_options(get_stats_report PRIVATE -Wall -Wextra -Wpedantic)
-
-enable_testing()
-
 
 target_link_libraries(get_stats PRIVATE LibXml2::LibXml2)

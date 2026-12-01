@@ -33,18 +33,18 @@ const char *argp_program_bug_address = "<marcelo.fm@fsfe.org>";
 
 static char doc[] = "getStats -- A program for getting pages stats built for the FSFE website.";
 
-static char args_docs[] = "DIR [STRING]";
+static char args_docs[] = "";
 
-static struct argp_option options[] = 
+static struct argp_option options[] =
 {
-    {.name = "help",.key = 'h',.arg = 0,.flags = 0,.doc = "Show this help message"},
-    {.name = "scan-news",.key = 'N',.arg = 0,.flags = 0,.doc = "Scan news files"},
-    {.name = "scan-events",.key = 'E',.arg = 0,.flags = 0,.doc = "Scan events files"},
-    {.name="group",.key='g',.arg="DIM[,DIM...]",.flags=0,.doc="Comma-separated list of dimensions to group by"},
-    {.name = "verbose",.key = 'v',.arg = 0,.flags = 0,.doc = "Display more detailed information on output"},
-    {.name = "directory", .key = 'd',.arg = "DIR",.flags = 0,.doc = "Where is the folder located"},
-    {.name = "begin",.key = 'b',.arg = "BEGIN",.flags = 0,.doc = "Year-Month starting to count"},
-    {.name = "end",.key = 'e',.arg = "END",.flags = 0,.doc = "Year-Month ending to count"},
+    {.name = "help",        .key = 'h', .arg = 0,               .flags = 0, .doc = "Show this help message"},
+    {.name = "scan-news",   .key = 'N', .arg = 0,               .flags = 0, .doc = "Scan news files"},
+    {.name = "scan-events", .key = 'E', .arg = 0,               .flags = 0, .doc = "Scan events files"},
+    {.name = "group",       .key = 'g', .arg = "DIM[,DIM...]",  .flags = 0, .doc="Comma-separated list of dimensions to group by"},
+    {.name = "verbose",     .key = 'v', .arg = 0,               .flags = 0, .doc = "Display more detailed information on output"},
+    {.name = "directory",   .key = 'd', .arg = "DIR",           .flags = 0, .doc = "Where is the folder located"},
+    {.name = "begin",       .key = 'b', .arg = "BEGIN",         .flags = 0, .doc = "Year-Month starting to count"},
+    {.name = "end",         .key = 'e', .arg = "END",           .flags = 0, .doc = "Year-Month ending to count"},
     {0}
 };
 
@@ -119,7 +119,7 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
         case 'd':
             arguments->directory = arg;
             break;
-        
+
         case 'h':
             argp_state_help(state, stdout, ARGP_HELP_STD_HELP);
             break;

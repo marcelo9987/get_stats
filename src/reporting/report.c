@@ -41,7 +41,7 @@ static char *string_duplicate(const char *source)
         return NULL;
     }
 
-    size_t length = strlen(source) + 1;
+    const size_t length = strlen(source) + 1;
     char * copy   = malloc(length);
 
     if (copy == NULL)
