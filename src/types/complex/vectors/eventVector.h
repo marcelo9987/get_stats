@@ -33,6 +33,6 @@ typedef struct event_vector EVENT_VECTOR;
 int event_vector_create(EVENT_VECTOR **out, size_t initial_capacity);
 void event_vector_destroy(EVENT_VECTOR *vector);
 size_t event_vector_size(const EVENT_VECTOR *vector);
-int event_vector_push(EVENT_VECTOR *vector, const EVENT *event);
+int event_vector_push(EVENT_VECTOR *vector, const EVENT *event, bool deduplicate);
 const EVENT *event_vector_at(const EVENT_VECTOR *vector, size_t index);
 EVENT *event_vector_clone_at(const EVENT_VECTOR *vector, size_t index);

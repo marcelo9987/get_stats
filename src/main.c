@@ -344,14 +344,12 @@ int main(int argc, char *argv[])
     //         fprintf(stdout, "\n");
     //     }
     // }
+    //
+    // event_vector_destroy(archive->event_vector);
+    // news_vector_destroy(archive->news_vector);
+    // free(archive);
 
-    event_vector_destroy(archive->event_vector);
-    news_vector_destroy(archive->news_vector);
-    free(archive);
 
-    // print_stats(arguments.begin_year, arguments.scan_news, arguments.scan_events, number_of_years, year_stats);
-
-    // free(year_stats);
 
     return EXIT_SUCCESS;
 }

@@ -335,7 +335,15 @@ int analyze_dir(DataArchive *archive, char *    buff, const enum_content_type ty
                     free(full_path);
                     continue;
                 }
-                event_vector_push(archive->event_vector, ev);
+                const int push_result = event_vector_push(archive->event_vector, ev, true);
+                if (push_result < 0)
+                {
+                    char warning[512];
+                    snprintf(warning, sizeof warning,
+                             "Failed to add event from %s to vector",
+                             full_path);
+                    log_message(WARNING, "extraction", warning);
+                }
                 event_destroy(ev);
                 break;
             default:

@@ -19,10 +19,10 @@ typedef struct
 static const DimensionOption available_dimensions[] = {
     {"year", GROUP_YEAR},
     {"series", GROUP_SERIES},
-    {"tag", GROUP_TAG},
-    {"country", GROUP_COUNTRY},
-    {"city", GROUP_CITY},
-    {"language", GROUP_LANGUAGE}
+    {.name = "tag", .dimension = GROUP_TAG},
+    {.name = "country", .dimension = GROUP_COUNTRY},
+    {.name = "city", .dimension = GROUP_CITY},
+    // {.name = "language", .dimension = GROUP_LANGUAGE}
 };
 
 #define DIMENSION_COUNT \
@@ -165,8 +165,6 @@ int report_config_parse(
     }
 
     return 0;
-
-error:
 
 }
 
