@@ -116,6 +116,74 @@ static int strip_group_arg(int argc, char *argv[])
 }
 
 /* ------------------------------------------------------------------ */
+/* Reports                                                            */
+/* ------------------------------------------------------------------ */
+
+static int print_event_report(const EVENT_VECTOR *vector, const ReportConfig *config)
+{
+    const size_t count = event_vector_size(vector);
+    const EVENT **items = malloc((count > 0 ? count : 1) * sizeof(*items));
+
+    if (items == NULL)
+    {
+        fprintf(stderr, "Error: out of memory.\n");
+        return -1;
+    }
+
+    for (size_t i = 0; i < count; i++)
+    {
+        items[i] = event_vector_at(vector, i);
+    }
+
+    GroupNode *root = report_build(items, count, config);
+    free(items);
+
+    if (root == NULL)
+    {
+        fprintf(stderr, "Error: could not build event report.\n");
+        return -1;
+    }
+
+    fprintf(stdout, "\n=== Event Report ===\n");
+    fprintf(stdout, "Total events scanned: %zu\n\n", count);
+    report_print(root);
+    report_free(root);
+    return 0;
+}
+
+static int print_news_report(const NEWS_VECTOR *vector, const ReportConfig *config)
+{
+    const size_t count = news_vector_size(vector);
+    const NEWS **items = malloc((count > 0 ? count : 1) * sizeof(*items));
+
+    if (items == NULL)
+    {
+        fprintf(stderr, "Error: out of memory.\n");
+        return -1;
+    }
+
+    for (size_t i = 0; i < count; i++)
+    {
+        items[i] = news_vector_at(vector, i);
+    }
+
+    GroupNode *root = report_build_news(items, count, config);
+    free(items);
+
+    if (root == NULL)
+    {
+        fprintf(stderr, "Error: could not build news report.\n");
+        return -1;
+    }
+
+    fprintf(stdout, "\n=== News Report ===\n");
+    fprintf(stdout, "Total news scanned: %zu\n\n", count);
+    report_print(root);
+    report_free(root);
+    return 0;
+}
+
+/* ------------------------------------------------------------------ */
 /* main                                                               */
 /* ------------------------------------------------------------------ */
 
@@ -268,90 +336,24 @@ int main(int argc, char *argv[])
 
     // --
 
-    size_t events_count = event_vector_size(archive->event_vector);
+    int status = EXIT_SUCCESS;
 
-    const EVENT **ev_ptrs = malloc(events_count * sizeof(const EVENT *));
-
-    if (ev_ptrs == NULL)
+    if (arguments.scan_events &&
+        print_event_report(archive->event_vector, arguments.reporting_config) != 0)
     {
-        fprintf(stderr, "Error: out of memory.\n");
-        event_vector_destroy(archive->event_vector);
-        news_vector_destroy(archive->news_vector);
-        free(archive);
-        report_config_free(arguments.reporting_config);
+        status = EXIT_FAILURE;
     }
 
-    for (size_t i = 0; i < events_count; i++)
+    if (status == EXIT_SUCCESS && arguments.scan_news &&
+        print_news_report(archive->news_vector, arguments.reporting_config) != 0)
     {
-        ev_ptrs[i] = event_vector_at(archive->event_vector, i);
+        status = EXIT_FAILURE;
     }
-
-    GroupNode *root = report_build(ev_ptrs, events_count, arguments.reporting_config);
-
-    free(ev_ptrs);
-
-    if (root == NULL)
-    {
-        fprintf(stderr, "Error: could not build report.\n");
-        event_vector_destroy(archive->event_vector);
-        news_vector_destroy(archive->news_vector);
-        free(archive);
-        report_config_free(arguments.reporting_config);
-    }
-
-
-    fprintf(stdout, "\n=== Event Report ===\n");
-    fprintf(stdout, "Total events scanned: %zu\n\n", events_count);
-
-    report_print(root);
-
-
-    report_free(root);
-
-
-    // for (size_t i = 0; i < event_vector_size(archive->event_vector); i++)
-    // {
-    //     const EVENT *ev = event_vector_at(archive->event_vector, i);
-    //     if (ev != NULL)
-    //     {
-    //
-    //         fprintf(stdout, "Event %zu:\n", i + 1);
-    //         event_print(ev, stdout);
-    //         if (errno==EINVAL)
-    //         {
-    //             // delete the event from the vector
-    //             fprintf(stderr, "[WARNING]: event %zu has invalid data!\n", i+ 1);
-    //             continue;
-    //         }
-    //         fprintf(stdout, "\n");
-    //     }
-    // }
-    //
-    // fprintf(stdout, "\n");
-    // for (size_t i = 0; i < news_vector_size(archive->news_vector); i++)
-    // {
-    //     const NEWS *news = news_vector_at(archive->news_vector, i);
-    //     if (news != NULL)
-    //     {
-    //         fprintf(stdout, "News %zu:\n", i + 1);
-    //         news_print(news, stdout);
-    //         if (errno==EINVAL)
-    //         {
-    //             // delete the news from the vector
-    //             fprintf(stderr, "[WARNING]: news %zu has invalid data!\n", i+ 1);
-    //             continue;
-    //         }
-    //         fprintf(stdout, "\n");
-    //     }
-    // }
 
     event_vector_destroy(archive->event_vector);
     news_vector_destroy(archive->news_vector);
     free(archive);
+    report_config_free(arguments.reporting_config);
 
-    // print_stats(arguments.begin_year, arguments.scan_news, arguments.scan_events, number_of_years, year_stats);
-
-    // free(year_stats);
-
-    return EXIT_SUCCESS;
+    return status;
 }

@@ -2,6 +2,7 @@
 
 #include <stddef.h>
 #include "types/basic/event.h"
+#include "types/basic/news.h"
 
 typedef enum {
     GROUP_YEAR,
@@ -9,6 +10,7 @@ typedef enum {
     GROUP_TAG,
     GROUP_COUNTRY,
     GROUP_CITY,
+    GROUP_AUTHOR,
     GROUP_LANGUAGE
 } GroupDimension;
 
@@ -35,10 +37,29 @@ int report_config_parse(
 
 void report_config_free(ReportConfig *config);
 
-/* Tree construction */
+/* Tree construction
+ *
+ * Values are trimmed and compared case-insensitively, so "Germany " and
+ * "germany" share one group. Missing values go to "unknown" ("untagged"
+ * for items without tags). Children are sorted alphabetically, with
+ * "unknown"/"untagged" last, so output does not depend on input order.
+ *
+ * Dimensions that do not exist for a content type are skipped for it, so
+ * one configuration can be used for both reports:
+ *   events: year, series, tag, country, city
+ *   news:   year, tag, author
+ * e.g. "year,series,tag,author" groups events by year/series/tag and
+ * news by year/tag/author.
+ */
 GroupNode *report_build(
     const struct event *const *events,
     size_t events_count,
+    const ReportConfig *config
+);
+
+GroupNode *report_build_news(
+    const struct news *const *news,
+    size_t news_count,
     const ReportConfig *config
 );
 

@@ -295,6 +295,12 @@ int analyze_dir(DataArchive *archive, char *    buff, const enum_content_type ty
                     continue;
                 }
                 // news_print(news, stdout);
+                /* Translations share the identifier: count each news item once */
+                if (news_vector_contains(archive->news_vector, news_get_identifier(news)))
+                {
+                    news_destroy(news);
+                    break;
+                }
                 if (news_vector_push(archive->news_vector, news))
                 {
                     log_message(ERROR,"extraction", "Failed to push news into vector");
@@ -335,7 +341,15 @@ int analyze_dir(DataArchive *archive, char *    buff, const enum_content_type ty
                     free(full_path);
                     continue;
                 }
-                event_vector_push(archive->event_vector, ev);
+                const int push_result = event_vector_push(archive->event_vector, ev, true);
+                if (push_result < 0)
+                {
+                    char warning[512];
+                    snprintf(warning, sizeof warning,
+                             "Failed to add event from %s to vector",
+                             full_path);
+                    log_message(WARNING, "extraction", warning);
+                }
                 event_destroy(ev);
                 break;
             default:

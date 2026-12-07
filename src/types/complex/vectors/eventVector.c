@@ -26,7 +26,7 @@
 #include "types/basic/event.h"
 
 #include <stdlib.h>
-
+#include <string.h>
 
 
 // ReSharper disable once CppClassNeverUsed
@@ -128,23 +128,34 @@ size_t event_vector_size(const EVENT_VECTOR *vector)
     return vector->size;
 }
 
-int event_vector_push(EVENT_VECTOR *vector, const EVENT *event)
+int event_vector_push(EVENT_VECTOR *vector, const EVENT *event, bool deduplicate)
 {
     if (vector == NULL || event == NULL)
     {
-        return 0;
+        return -1;
+    }
+
+    if (deduplicate)
+    {
+        for (size_t i = 0; i < vector->size; i++)
+        {
+            if (event_get_identifier(event) != NULL && strcmp(event_get_identifier(event), event_get_identifier(vector->data[i])) == 0)
+            {
+                return 0;
+            }
+        }
     }
 
     EVENT *copy = event_clone(event);
     if (copy == NULL)
     {
-        return 0;
+        return -1;
     }
 
     if (vector->size == vector->capacity && !grow(vector))
     {
         event_destroy(copy);
-        return 0;
+        return -1;
     }
 
     vector->data[vector->size++] = copy;

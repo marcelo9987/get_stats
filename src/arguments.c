@@ -28,7 +28,7 @@
 #include <argp.h>
 #include <stdlib.h>
 
-const char *argp_program_version = "getStats 0.1.5";
+const char *argp_program_version = "getStats 0.9.0";
 const char *argp_program_bug_address = "<marcelo.fm@fsfe.org>";
 
 static char doc[] = "getStats -- A program for getting pages stats built for the FSFE website.";

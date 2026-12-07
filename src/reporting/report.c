@@ -1,10 +1,12 @@
 #include "reporting/report.h"
 
 #include <stdio.h>
+#include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "types/basic/event.h"
+#include "types/basic/news.h"
 
 /* --------------------------------------------------
  * Available dimensions
@@ -19,16 +21,18 @@ typedef struct
 static const DimensionOption available_dimensions[] = {
     {"year", GROUP_YEAR},
     {"series", GROUP_SERIES},
-    {"tag", GROUP_TAG},
-    {"country", GROUP_COUNTRY},
-    {"city", GROUP_CITY},
-    {"language", GROUP_LANGUAGE}
+    {.name = "tag", .dimension = GROUP_TAG},
+    {.name = "country", .dimension = GROUP_COUNTRY},
+    {.name = "city", .dimension = GROUP_CITY},
+    {.name = "author", .dimension = GROUP_AUTHOR},
+    // {.name = "language", .dimension = GROUP_LANGUAGE}
 };
 
 #define DIMENSION_COUNT \
     (sizeof(available_dimensions) / sizeof(available_dimensions[0]))
 
-#define UNKNOWN_VALUE "(unknown)"
+#define UNKNOWN_VALUE  "unknown"
+#define UNTAGGED_VALUE "untagged"
 
 /* --------------------------------------------------
  * String utilities
@@ -52,6 +56,60 @@ static char *string_duplicate(const char *source)
     memcpy(copy, source, length);
 
     return copy;
+}
+
+/*
+ * Returns a newly allocated copy of source with leading/trailing
+ * whitespace removed and internal whitespace runs collapsed to a
+ * single space. Returns NULL on allocation failure.
+ */
+static char *string_normalize(const char *source)
+{
+    const size_t length = strlen(source);
+    char *       out    = malloc(length + 1);
+
+    if (out == NULL)
+    {
+        return NULL;
+    }
+
+    size_t written       = 0;
+    int    pending_space = 0;
+
+    for (const unsigned char *p = (const unsigned char *) source; *p; p++)
+    {
+        if (isspace(*p))
+        {
+            pending_space = written > 0;
+            continue;
+        }
+
+        if (pending_space)
+        {
+            out[written++] = ' ';
+            pending_space  = 0;
+        }
+
+        out[written++] = (char) *p;
+    }
+
+    out[written] = '\0';
+    return out;
+}
+
+/* ASCII case-insensitive comparison (locale independent). */
+static int string_casecmp(const char *a, const char *b)
+{
+    const unsigned char *pa = (const unsigned char *) a;
+    const unsigned char *pb = (const unsigned char *) b;
+
+    while (*pa != '\0' && tolower(*pa) == tolower(*pb))
+    {
+        pa++;
+        pb++;
+    }
+
+    return tolower(*pa) - tolower(*pb);
 }
 
 /* --------------------------------------------------
@@ -166,8 +224,6 @@ int report_config_parse(
 
     return 0;
 
-error:
-
 }
 
 void report_config_free(ReportConfig *config)
@@ -184,94 +240,161 @@ void report_config_free(ReportConfig *config)
 }
 
 /* --------------------------------------------------
- * Event dimension access
+ * Item dimension access
+ *
+ * A report item is either an event or a news item. Every
+ * dimension lookup goes through these helpers, so the tree
+ * construction below does not depend on the content type.
  * -------------------------------------------------- */
 
-static size_t event_dimension_count(
-    const EVENT *  event,
-    GroupDimension dimension
-)
+typedef enum
 {
-    switch (dimension)
+    ITEM_EVENT,
+    ITEM_NEWS
+} ItemKind;
+
+typedef struct
+{
+    ItemKind kind;
+
+    union
     {
-        case GROUP_TAG:
-        {
-            size_t ntags = event_get_tag_count(event);
-            return ntags > 0 ? ntags : 1;
-        }
+        const EVENT *event;
+        const NEWS * news;
+    };
+} ReportItem;
 
-        default:
-            return 1;
-    }
-}
-
-static const char *event_dimension_value(
-    const EVENT *  event,
-    GroupDimension dimension,
-    size_t         index,
-    char *         buffer,
-    size_t         buffer_size
+/* Whether the content type has the given dimension at all. */
+static int item_has_dimension(
+    const ReportItem *item,
+    GroupDimension    dimension
 )
 {
     switch (dimension)
     {
         case GROUP_YEAR:
-        {
-            date event_date;
-            if (event_is_valid_date(event))
-            {
-                event_date = event_get_date(event);
-            }
-            else
-            {
-                return UNKNOWN_VALUE;
-            }
-
-
-            snprintf(
-                buffer,
-                buffer_size,
-                "%d",
-                event_date.year
-            );
-        }
-
-            return buffer;
+        case GROUP_TAG:
+        case GROUP_LANGUAGE:
+            return 1;
 
         case GROUP_SERIES:
+        case GROUP_COUNTRY:
+        case GROUP_CITY:
+            return item->kind == ITEM_EVENT;
+
+        case GROUP_AUTHOR:
+            return item->kind == ITEM_NEWS;
+    }
+
+    return 0;
+}
+
+static size_t item_tag_count(const ReportItem *item)
+{
+    return item->kind == ITEM_EVENT
+               ? event_get_tag_count(item->event)
+               : news_get_tag_count(item->news);
+}
+
+static size_t item_dimension_count(
+    const ReportItem *item,
+    GroupDimension    dimension
+)
+{
+    if (dimension == GROUP_TAG)
+    {
+        const size_t ntags = item_tag_count(item);
+        return ntags > 0 ? ntags : 1;
+    }
+
+    return 1;
+}
+
+static const char *item_dimension_raw_value(
+    const ReportItem *item,
+    GroupDimension    dimension,
+    size_t            index,
+    char *            buffer,
+    size_t            buffer_size
+)
+{
+    const int is_event = item->kind == ITEM_EVENT;
+
+    switch (dimension)
+    {
+        case GROUP_YEAR:
         {
-            const char *series = event_get_series(event);
-            return series != NULL ? series : UNKNOWN_VALUE;
+            const date when = is_event
+                                  ? event_get_date(item->event)
+                                  : news_get_date(item->news);
+
+            if ((is_event && !event_is_valid_date(item->event)) || when.year <= 0)
+            {
+                return NULL;
+            }
+            snprintf(buffer, buffer_size, "%d", when.year);
+            return buffer;
         }
+
+        case GROUP_SERIES:
+            return is_event ? event_get_series(item->event) : NULL;
 
         case GROUP_TAG:
-        {
-            const char *tag = event_get_tag(event, index);
-            return tag != NULL ? tag : UNKNOWN_VALUE;
-        }
+            return is_event
+                       ? event_get_tag(item->event, index)
+                       : news_get_tag(item->news, index);
 
         case GROUP_COUNTRY:
-        {
-            const char *country = event_get_country(event);
-            return country != NULL ? country : UNKNOWN_VALUE;
-        }
+            return is_event ? event_get_country(item->event) : NULL;
 
         case GROUP_CITY:
-        {
-            const char *city = event_get_city(event);
-            return city != NULL ? city : UNKNOWN_VALUE;
-        }
+            return is_event ? event_get_city(item->event) : NULL;
+
+        case GROUP_AUTHOR:
+            return is_event ? NULL : news_get_author(item->news);
 
         case GROUP_LANGUAGE:
         {
-            const Language language = event_get_language(event);
-            return language != LANG_UNKNOWN
-                       ? language_name(language)
-                       : UNKNOWN_VALUE;
+            const Language language = is_event
+                                          ? event_get_language(item->event)
+                                          : news_get_language(item->news);
+            return language != LANG_UNKNOWN ? language_name(language) : NULL;
         }
     }
 
-    return UNKNOWN_VALUE;
+    return NULL;
+}
+
+/*
+ * Returns a newly allocated, normalized value for the given dimension.
+ * Missing or blank values become "unknown" ("untagged" for tags).
+ * Returns NULL only on allocation failure.
+ */
+static char *item_dimension_value(
+    const ReportItem *item,
+    GroupDimension    dimension,
+    size_t            index
+)
+{
+    char        buffer[32];
+    const char *raw = item_dimension_raw_value(
+        item, dimension, index, buffer, sizeof(buffer));
+    const char *fallback = dimension == GROUP_TAG ? UNTAGGED_VALUE : UNKNOWN_VALUE;
+
+    if (raw == NULL)
+    {
+        return string_duplicate(fallback);
+    }
+
+    char *value = string_normalize(raw);
+
+    if (value != NULL && *value == '\0')
+    {
+        free(value);
+        return string_duplicate(fallback);
+    }
+
+    return value;
 }
 
 /* --------------------------------------------------
@@ -305,7 +428,7 @@ static GroupNode *group_find_child(
 {
     for (size_t i = 0; i < parent->children_count; i++)
     {
-        if (strcmp(parent->children[i]->name, name) == 0)
+        if (string_casecmp(parent->children[i]->name, name) == 0)
         {
             return parent->children[i];
         }
@@ -362,24 +485,31 @@ void report_free(GroupNode *root)
 }
 
 /* --------------------------------------------------
- * Recursive event insertion
+ * Recursive item insertion
  * -------------------------------------------------- */
 
-static int insert_event(
+static int insert_item(
     GroupNode *         node,
-    const struct event *event,
+    const ReportItem *  item,
     const ReportConfig *config,
     size_t              level
 )
 {
     /*
-     * Count this event at the current node.
+     * Count this item at the current node.
      *
-     * Each event reaches a particular node only once
+     * Each item reaches a particular node only once
      * per distinct value in the current dimension.
      */
 
     node->items_count++;
+
+    /* Skip dimensions this content type does not have */
+    while (level < config->count &&
+           !item_has_dimension(item, config->dimensions[level]))
+    {
+        level++;
+    }
 
     /* All dimensions have been processed */
     if (level >= config->count)
@@ -389,50 +519,45 @@ static int insert_event(
 
     GroupDimension dimension = config->dimensions[level];
 
-    size_t values_count = event_dimension_count(
-        event,
+    size_t values_count = item_dimension_count(
+        item,
         dimension
     );
 
-    char current_buffer[32];
-    char previous_buffer[32];
-
     for (size_t i = 0; i < values_count; i++)
     {
-        const char *value = event_dimension_value(
-            event,
-            dimension,
-            i,
-            current_buffer,
-            sizeof(current_buffer)
-        );
+        char *value = item_dimension_value(item, dimension, i);
+
+        if (value == NULL)
+        {
+            return -1;
+        }
 
         /*
-         * Avoid counting the same event twice
-         * in the same branch if a value is repeated.
+         * Avoid counting the same item twice
+         * in the same branch if a value is repeated
+         * (after normalization).
          */
 
         int duplicate = 0;
 
-        for (size_t j = 0; j < i; j++)
+        for (size_t j = 0; j < i && !duplicate; j++)
         {
-            const char *previous = event_dimension_value(
-                event,
-                dimension,
-                j,
-                previous_buffer,
-                sizeof(previous_buffer)
-            );
+            char *previous = item_dimension_value(item, dimension, j);
 
-            if (strcmp(value, previous) == 0)
+            if (previous == NULL)
             {
-                duplicate = 1;
-                break;
+                free(value);
+                return -1;
             }
+
+            duplicate = string_casecmp(value, previous) == 0;
+            free(previous);
         }
 
         if (duplicate)
         {
+            free(value);
             continue;
         }
 
@@ -444,17 +569,32 @@ static int insert_event(
 
             if (child == NULL)
             {
+                free(value);
                 return -1;
             }
 
             if (group_add_child(node, child) != 0)
             {
+                free(value);
                 report_free(child);
                 return -1;
             }
         }
+        else if (strcmp(value, child->name) < 0)
+        {
+            /*
+             * Several spellings map to this group: keep the smallest
+             * one so the displayed name does not depend on input order
+             * (e.g. "Germany" wins over "germany").
+             */
+            free(child->name);
+            child->name = value;
+            value       = NULL;
+        }
 
-        if (insert_event(child, event, config, level + 1) != 0)
+        free(value);
+
+        if (insert_item(child, item, config, level + 1) != 0)
         {
             return -1;
         }
@@ -464,19 +604,70 @@ static int insert_event(
 }
 
 /* --------------------------------------------------
+ * Deterministic ordering
+ * -------------------------------------------------- */
+
+static int is_placeholder(const char *name)
+{
+    return strcmp(name, UNKNOWN_VALUE) == 0 ||
+           strcmp(name, UNTAGGED_VALUE) == 0;
+}
+
+static int group_compare(const void *a, const void *b)
+{
+    const GroupNode *left  = *(const GroupNode *const *) a;
+    const GroupNode *right = *(const GroupNode *const *) b;
+
+    /* Placeholders ("unknown", "untagged") always go last */
+    const int left_placeholder  = is_placeholder(left->name);
+    const int right_placeholder = is_placeholder(right->name);
+
+    if (left_placeholder != right_placeholder)
+    {
+        return left_placeholder - right_placeholder;
+    }
+
+    const int cmp = string_casecmp(left->name, right->name);
+    return cmp != 0 ? cmp : strcmp(left->name, right->name);
+}
+
+static void group_sort(GroupNode *node)
+{
+    if (node->children_count > 1)
+    {
+        qsort(node->children, node->children_count,
+              sizeof(*node->children), group_compare);
+    }
+
+    for (size_t i = 0; i < node->children_count; i++)
+    {
+        group_sort(node->children[i]);
+    }
+}
+
+/* --------------------------------------------------
  * Report construction
  * -------------------------------------------------- */
 
-GroupNode *report_build(
-    const struct event *const *events,
-    size_t              events_count,
+static int config_is_valid(const ReportConfig *config)
+{
+    return config != NULL &&
+           config->dimensions != NULL &&
+           config->count > 0;
+}
+
+/*
+ * Builds the tree for items[0..count). Each element is
+ * wrapped into a ReportItem of the given kind.
+ */
+static GroupNode *report_build_items(
+    ItemKind            kind,
+    const void *const * items,
+    size_t              count,
     const ReportConfig *config
 )
 {
-    if (config == NULL ||
-        config->dimensions == NULL ||
-        config->count == 0 ||
-        (events == NULL && events_count > 0))
+    if (!config_is_valid(config) || (items == NULL && count > 0))
     {
         return NULL;
     }
@@ -488,16 +679,49 @@ GroupNode *report_build(
         return NULL;
     }
 
-    for (size_t i = 0; i < events_count; i++)
+    for (size_t i = 0; i < count; i++)
     {
-        if (insert_event(root, events[i], config, 0) != 0)
+        ReportItem item = {.kind = kind};
+
+        if (kind == ITEM_EVENT)
+        {
+            item.event = items[i];
+        }
+        else
+        {
+            item.news = items[i];
+        }
+
+        if (insert_item(root, &item, config, 0) != 0)
         {
             report_free(root);
             return NULL;
         }
     }
 
+    group_sort(root);
+
     return root;
+}
+
+GroupNode *report_build(
+    const struct event *const *events,
+    size_t                     events_count,
+    const ReportConfig *       config
+)
+{
+    return report_build_items(
+        ITEM_EVENT, (const void *const *) events, events_count, config);
+}
+
+GroupNode *report_build_news(
+    const struct news *const *news,
+    size_t                    news_count,
+    const ReportConfig *      config
+)
+{
+    return report_build_items(
+        ITEM_NEWS, (const void *const *) news, news_count, config);
 }
 
 /* --------------------------------------------------

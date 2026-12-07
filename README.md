@@ -46,6 +46,14 @@ and then run it with your options. By default, -d \<DIR\> is needed and if not -
 
 note: for scanning both, you can use -E -N or -EN
 
+-g DIM[,DIM...]: dimensions to group by, in order. A report is printed for each scanned content type:
+- events: `year`, `series`, `tag`, `country`, `city`
+- news: `year`, `tag`, `author`
+
+Dimensions that a content type does not have are skipped for it, so `-g year,series,tag,author`
+groups events by year/series/tag and news by year/tag/author. Translations of the same news item
+or event are counted once.
+
 -v: Display more debug information
 
 -h: Access the help menu

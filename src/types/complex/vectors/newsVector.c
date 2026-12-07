@@ -1,6 +1,7 @@
 #include "newsVector.h"
 
 #include <stdlib.h>
+#include <string.h>
 
 #include "types/basic/news.h"
 
@@ -124,6 +125,24 @@ int news_vector_push(NEWS_VECTOR *vector, const NEWS *news)
 
     vector->data[vector->size++] = copy;
     return 0;
+}
+
+bool news_vector_contains(const NEWS_VECTOR *vector, const char *identifier)
+{
+    if (vector == NULL || identifier == NULL)
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < vector->size; i++)
+    {
+        const char *stored = news_get_identifier(vector->data[i]);
+        if (stored != NULL && strcmp(stored, identifier) == 0)
+        {
+            return true;
+        }
+    }
+    return false;
 }
 
 const NEWS *news_vector_at(const NEWS_VECTOR *vector, size_t index)
