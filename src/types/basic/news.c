@@ -299,10 +299,10 @@ int news_set_author(NEWS *news, const char *author)
         return 0;
     }
 
-    // if there is no author, the author will be by default FSFE team.
+    // if there is no author, the author will be by default NEWS_DEFAULT_AUTHOR.
     if (author == NULL)
     {
-        char *copy = duplicate_string("FSFE team");
+        char *copy = duplicate_string(NEWS_DEFAULT_AUTHOR);
         if (copy == NULL)
         {
             return 0;
@@ -369,9 +369,17 @@ static int add_string(char ***items, size_t *count, const char *value)
 
 int news_add_tag(NEWS *news, const char *tag)
 {
-    if (news == NULL)
+    if (news == NULL || tag == NULL)
     {
         return 0;
+    }
+
+    for (size_t i = 0; i < news->tags_count; i++)
+    {
+        if (strcmp(news->tags[i], tag) == 0)
+        {
+            return 1;
+        }
     }
 
     return add_string(&news->tags, &news->tags_count, tag);
@@ -402,6 +410,15 @@ const char *news_get_author(const NEWS *news)
         return NULL;
     }
     return news->author;
+}
+
+Language news_get_language(const NEWS *news)
+{
+    if (news == NULL || news->language == NULL)
+    {
+        return LANG_UNKNOWN;
+    }
+    return *news->language;
 }
 
 /*size_t news_get_translator_count(const NEWS *news)

@@ -16,10 +16,9 @@ if(NOT LIBXML2_LIBRARIES)
     message(FATAL_ERROR "LIBXML2_LIBRARIES not set. Check your installation.")
 endif()
 
-add_executable(get_stats
+set(GET_STATS_CORE_SOURCES
         src/arguments.c
         src/languages.c
-        src/main.c
         src/types/complex/vectors/eventVector.c
         src/types/complex/vectors/newsVector.c
         src/types/basic/event.c
@@ -27,8 +26,34 @@ add_executable(get_stats
         src/processing/data_extraction.c
         src/logging/logger.c
         src/processing/parser.c
-    src/reporting/report.c)
+        src/reporting/report.c)
 
-target_include_directories(get_stats PRIVATE . src)
+add_library(get_stats_core STATIC ${GET_STATS_CORE_SOURCES})
+target_include_directories(get_stats_core PUBLIC . src)
+target_link_libraries(get_stats_core PUBLIC LibXml2::LibXml2)
 
-target_link_libraries(get_stats PRIVATE LibXml2::LibXml2)
+add_executable(get_stats src/main.c)
+target_link_libraries(get_stats PRIVATE get_stats_core)
+
+enable_testing()
+
+function(add_get_stats_test suite name)
+    add_executable(${name} tests/${suite}/${name}.c)
+    target_link_libraries(${name} PRIVATE get_stats_core)
+    target_include_directories(${name} PRIVATE tests/support)
+    add_test(NAME ${suite}/${name} COMMAND ${name})
+endfunction()
+
+add_get_stats_test(unit test_event)
+add_get_stats_test(unit test_news)
+add_get_stats_test(unit test_languages)
+add_get_stats_test(unit test_vectors)
+add_get_stats_test(unit test_report)
+add_get_stats_test(unit test_arguments)
+
+add_get_stats_test(integration test_scan_and_parse)
+
+add_executable(test_user_stories tests/acceptance/test_user_stories.c)
+target_include_directories(test_user_stories PRIVATE tests/support)
+add_test(NAME acceptance/test_user_stories
+        COMMAND test_user_stories $<TARGET_FILE:get_stats>)

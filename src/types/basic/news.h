@@ -29,6 +29,9 @@
 #include "date.h"
 #include "languages.h"
 
+/** Author used when a news item has no explicit author. */
+#define NEWS_DEFAULT_AUTHOR "FSFE Team"
+
 typedef struct news NEWS;
 
 NEWS *news_create(void);
@@ -61,6 +64,9 @@ char* news_get_identifier(const NEWS *news);
 date news_get_date(const NEWS *news);
 
 const char *news_get_author(const NEWS *news);
+
+/** Returns LANG_UNKNOWN if the news item is NULL or has no language. */
+Language news_get_language(const NEWS *news);
 
 /**
  * @deprecated no support for translators, need to migrate to .xhtml files

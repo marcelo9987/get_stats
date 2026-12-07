@@ -239,7 +239,7 @@ int parse_news_file(const char *filename, FileMetadata *metadata, NEWS **news)
 
     if (news_get_author(dest) == NULL)
     {
-        news_set_author(dest, "FSFE Team");
+        news_set_author(dest, NEWS_DEFAULT_AUTHOR);
     }
 
 

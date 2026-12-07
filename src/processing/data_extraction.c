@@ -295,6 +295,12 @@ int analyze_dir(DataArchive *archive, char *    buff, const enum_content_type ty
                     continue;
                 }
                 // news_print(news, stdout);
+                /* Translations share the identifier: count each news item once */
+                if (news_vector_contains(archive->news_vector, news_get_identifier(news)))
+                {
+                    news_destroy(news);
+                    break;
+                }
                 if (news_vector_push(archive->news_vector, news))
                 {
                     log_message(ERROR,"extraction", "Failed to push news into vector");

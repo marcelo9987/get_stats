@@ -29,6 +29,7 @@
 #include <string.h>
 
 #include "languages.h"
+#include "logging/logger.h"
 
 //--
 
@@ -178,6 +179,7 @@ EVENT *event_clone(const EVENT *source)
 
     if (source->date == NULL || source->language == NULL || source->series == NULL || source->identifier == NULL)
     {
+        log_message(ERROR,"parser", "event_clone: source event has NULL fields (date, language, series, or identifier)");
         event_destroy(copy);
         return NULL;
     }

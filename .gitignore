@@ -1,4 +1,3 @@
-
 #    SPDX-License-Identifier: GPL-3.0-or-later
 #    SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
 
@@ -57,4 +56,8 @@ Mkfile.old
 dkms.conf
 
 .idea
+
+# ignore random files used for assisting development of the project
+.auxfiles
+
 
