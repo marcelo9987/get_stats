@@ -18,7 +18,7 @@ endif()
 
 set(GET_STATS_CORE_SOURCES
         src/arguments.c
-        src/languages.c
+        src/util/languages.c
         src/types/complex/vectors/eventVector.c
         src/types/complex/vectors/newsVector.c
         src/types/basic/event.c
@@ -26,7 +26,11 @@ set(GET_STATS_CORE_SOURCES
         src/processing/data_extraction.c
         src/logging/logger.c
         src/processing/parser.c
-        src/reporting/report.c)
+        src/reporting/report.c
+        src/config/cfg_parse.c
+        src/util/countries.c
+        src/util/countries.h
+)
 
 add_library(get_stats_core STATIC ${GET_STATS_CORE_SOURCES})
 target_include_directories(get_stats_core PUBLIC . src)

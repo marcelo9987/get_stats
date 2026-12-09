@@ -27,7 +27,7 @@
 #include <stdio.h>
 
 #include "date.h"
-#include "languages.h"
+#include "../../util/languages.h"
 
 /** Author used when a news item has no explicit author. */
 #define NEWS_DEFAULT_AUTHOR "FSFE Team"

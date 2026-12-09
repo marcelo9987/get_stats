@@ -22,6 +22,10 @@ get_stats
  */
 #pragma once
 
+#include <stddef.h>
+#include "types/basic/event.h"
+#include "types/basic/news.h"
+
 typedef enum {
     GROUP_YEAR,
     GROUP_SERIES,

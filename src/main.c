@@ -27,9 +27,11 @@
 #include <dirent.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include <linux/limits.h>
 
 #include "arguments.h"
+#include "config/cfg_parse.h"
 #include "logging/logger.h"
 #include "processing/data_extraction.h"
 #include "reporting/report.h"
@@ -40,8 +42,6 @@
 /* ------------------------------------------------------------------ */
 /* CLI helpers                                                        */
 /* ------------------------------------------------------------------ */
-
-
 
 
 static int date_range_is_valid(const struct arguments *arguments)
@@ -78,7 +78,7 @@ static int date_range_is_valid(const struct arguments *arguments)
 
 static int print_event_report(const EVENT_VECTOR *vector, const ReportConfig *config)
 {
-    const size_t count = event_vector_size(vector);
+    const size_t  count = event_vector_size(vector);
     const EVENT **items = malloc((count > 0 ? count : 1) * sizeof(*items));
 
     if (items == NULL)
@@ -146,28 +146,85 @@ static int print_news_report(const NEWS_VECTOR *vector, const ReportConfig *conf
 
 int main(int argc, char *argv[])
 {
+    init_logging("data.log");
+    set_log_level(WARNING);
+    enable_module("main");
+    enable_module("extraction");
+    enable_module("parser");
+    enable_module("report");
+
+    struct cfg_struct *config      = cfg_init();
+    int                begin_year  = 0;
+    int                begin_month = 0;
+    int                begin_day   = 0;
+    int                end_year    = 0;
+    int                end_month   = 0;
+    int                end_day     = 0;
+
+    if (cfg_load(config, "config.ini") != 0)
+    {
+        log_message(WARNING, "main", "Could not load config.ini, using default values");
+        cfg_free(config);
+    }
+    else
+    {
+        log_message(INFO, "main", "Loaded config.ini successfully");
+
+        const char *read_value = NULL;
+        read_value       = (char *) cfg_get(config, "START_YEAR");
+        if (read_value != NULL)
+        {
+            begin_year = atoi(read_value);
+        }
+
+        read_value = (char *) cfg_get(config, "START_MONTH");
+        if (read_value != NULL)
+        {
+            begin_month = atoi(read_value);
+        }
+
+        read_value = (char *) cfg_get(config, "START_DAY");
+        if (read_value != NULL)
+        {
+            begin_day = atoi(read_value);
+        }
+
+        read_value = (char *) cfg_get(config, "END_YEAR");
+        if (read_value != NULL)
+        {
+            end_year = atoi(read_value);
+        }
+
+        read_value = (char *) cfg_get(config, "END_MONTH");
+        if (read_value != NULL)
+        {
+            end_month = atoi(read_value);
+        }
+
+        read_value = (char *) cfg_get(config, "END_DAY");
+        if (read_value != NULL)
+        {
+            end_day = atoi(read_value);
+        }
+        cfg_free(config);
+    }
     /* ---- Parse standard arguments ---- */
 
     ReportConfig reporting_config = {0};
 
     struct arguments arguments = {
-        .directory    = NULL,
-        .begin_year   = 2001,
-        .end_year     = 2026,
-        .end_month    = 12,
-        .end_day      = 30,
-        .scan_events  = 0,
-        .scan_news    = 0,
-        .verbose      = 0,
+        .directory = NULL,
+        .begin_year = begin_year!=0 ? begin_year : 2026,
+        .begin_month = begin_month!=0 ? begin_month : 1,
+        .begin_day = begin_day!=0 ? begin_day : 1,
+        .end_year = end_year!=0 ? end_year : 2026,
+        .end_month = end_month!=0 ? end_month : 12,
+        .end_day = end_day!=0 ? end_day : 31,
+        .scan_events = 0,
+        .scan_news = 0,
+        .verbose = 0,
         .reporting_config = &reporting_config,
     };
-
-    init_logging("data.log");
-    set_log_level(DEBUG);
-    enable_module("main");
-    enable_module("extraction");
-    enable_module("parser");
-    enable_module("report");
 
 
     parse_arguments(argc, argv, &arguments);
@@ -239,15 +296,22 @@ int main(int argc, char *argv[])
 
             const int n = snprintf(buf, sizeof buf, "%s%s%d", arguments.directory, subdirs[type], year);
 
-
-
-#ifdef DEBUG
-            fprintf(stdout, "[DEBUG] Scanning directory: %s\n", buf);
-#endif
+            char *message = (char *)malloc(strnlen(buf, sizeof buf) + 50);
+            if (message == NULL)
+            {
+                log_message(ERROR, "main", "Failed to allocate memory for message");
+                event_vector_destroy(archive->event_vector);
+                news_vector_destroy(archive->news_vector);
+                free(archive);
+                report_config_free(arguments.reporting_config);
+                return EXIT_FAILURE;
+            }
+            snprintf(message, strnlen(buf, sizeof buf) + 50, "Scanning directory: %s", buf);
+            log_message(DEBUG, "main", message);
+            free(message);
 
             if (n < 0 || (size_t) n >= sizeof buf)
             {
-
                 log_message(ERROR, "main", "Directory path is too long");
                 event_vector_destroy(archive->event_vector);
                 news_vector_destroy(archive->news_vector);

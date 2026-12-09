@@ -29,6 +29,7 @@ get_stats
 
 #include "types/basic/event.h"
 #include "types/basic/news.h"
+#include "util/countries.h"
 
 /* --------------------------------------------------
  * Available dimensions
@@ -41,12 +42,12 @@ typedef struct
 } DimensionOption;
 
 static const DimensionOption available_dimensions[] = {
-    {"year", GROUP_YEAR},
-    {"series", GROUP_SERIES},
-    {.name = "tag", .dimension = GROUP_TAG},
-    {.name = "country", .dimension = GROUP_COUNTRY},
-    {.name = "city", .dimension = GROUP_CITY},
-    {.name = "author", .dimension = GROUP_AUTHOR},
+    {.name = "year",     .dimension = GROUP_YEAR},
+    {.name = "series",   .dimension = GROUP_SERIES},
+    {.name = "tag",      .dimension = GROUP_TAG},
+    {.name = "country",  .dimension = GROUP_COUNTRY},
+    {.name = "city",     .dimension = GROUP_CITY},
+    {.name = "author",   .dimension = GROUP_AUTHOR},
     // {.name = "language", .dimension = GROUP_LANGUAGE}
 };
 
@@ -68,7 +69,7 @@ static char *string_duplicate(const char *source)
     }
 
     const size_t length = strlen(source) + 1;
-    char * copy   = malloc(length);
+    char *       copy   = malloc(length);
 
     if (copy == NULL)
     {
@@ -245,7 +246,6 @@ int report_config_parse(
     }
 
     return 0;
-
 }
 
 void report_config_free(ReportConfig *config)
@@ -406,6 +406,11 @@ static char *item_dimension_value(
     if (raw == NULL)
     {
         return string_duplicate(fallback);
+    }
+
+    if (dimension == GROUP_COUNTRY && strlen(raw) == 2)
+    {
+        return decode_country_name(raw);
     }
 
     char *value = string_normalize(raw);
