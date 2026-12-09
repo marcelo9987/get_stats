@@ -1,5 +1,6 @@
 /*
-get_stats
+    report.c - get_stats suite
+
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 

@@ -147,7 +147,7 @@ static int print_news_report(const NEWS_VECTOR *vector, const ReportConfig *conf
 int main(int argc, char *argv[])
 {
     init_logging("data.log");
-    set_log_level(WARNING);
+    set_log_level(INFO);
     enable_module("main");
     enable_module("extraction");
     enable_module("parser");
@@ -343,7 +343,7 @@ int main(int argc, char *argv[])
                                 .day = arguments.end_day
                             }) == -1)
             {
-                fprintf(stderr, "CRITICAL: Could not analyze the directory\n");
+                log_message(ERROR,"main", "CRITICAL: Could not analyze the directory\n");
                 event_vector_destroy(archive->event_vector);
                 news_vector_destroy(archive->news_vector);
                 free(archive);
