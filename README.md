@@ -24,7 +24,7 @@ The code is already licensed under GPL and AGPL, but the notices are not final y
     - [Contributing](#contributing)
 
 
-## Build
+## Build [OUTDATED - WILL NOT WORK]
 
 In order to build the tool, you need to install gcc and run:
 ```sh
@@ -57,14 +57,24 @@ Dimensions that a content type does not have are skipped for it, so `-g year,ser
 groups events by year/series/tag and news by year/tag/author. Translations of the same news item
 or event are counted once.
 
+Note that if, for example, you use `-g year,series`, year/series will be printed, but
+`-g series,year` will print series/year. The order of the dimensions matters and allows for more specific grouping.
+
 -v: Display more debug information
 
 -h: Access the help menu
 
--v: Check the program version
+-V: Check the program version
 
 The utility NEEDS the -d flag to function.
 
 ## Contributing
-All issues, suggestions and upgrades are welcome ;)
+All issues, suggestions and upgrades are welcome. The moderation rules are the same as FSFE's [code of conduct](https://fsfe.org/about/codeofconduct).
 
+## External libraries and dependencies
+This tools uses the C standard library, thanks (GNU)[https://www.gnu.org/software/libc/].
+Also, it uses the (REUSE)[https://reuse.software/] tool to check for license compliance, our own tool, thanks to the developers of REUSE, and the FSFE for hosting it.
+LibXML is also used, thanks to the (GNOME)[https://www.gnome.org/] project for developing it and making it free as in freedom.
+Muito obrigado to Vitor Lobo for posting a guide to logging in C, which was very helpful to me. The guide can be found at [this link](https://dev.to/scovl/creating-a-robust-logging-system-in-c-2fg6).
+This library also uses for reading the configuration file the Config file parser wroten by Greg Kennedy, a thousand thanks to him for making it and releasing it to public domain.
+Lastly, this library uses the (CUnit)[http://cunit.sourceforge.net/] library for unit testing, thanks to the developers of CUnit for making it and releasing it to public domain.
