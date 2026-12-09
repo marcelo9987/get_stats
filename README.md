@@ -9,6 +9,9 @@
 
 A tool for generating statistics by language and date of the articles and news published between two dates.
 
+IMPORTANT: EXPECT Licenses to change next version! the change will be mostly between GPL-3.0-or-later and AGPL-3.0-or-later,
+the texts on the notices are not final yet, as right now they are not as well defined as I would like them to be. 
+The code is already licensed under GPL and AGPL, but the notices are not final yet.
 
 
 ## Table of Contents
