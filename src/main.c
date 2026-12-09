@@ -25,10 +25,8 @@
 // #define DEBUG 42 // Enable debug mode
 
 #include <dirent.h>
-#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <string.h>
 #include <linux/limits.h>
 
 #include "arguments.h"
@@ -72,47 +70,6 @@ static int date_range_is_valid(const struct arguments *arguments)
     }
 
     return 1;
-}
-
-/**
- * Find "--group VALUE" in argv and return VALUE.
- * Returns NULL if not found.
- */
-static const char *find_group_arg(int argc, char *argv[])
-{
-    for (int i = 1; i < argc - 1; i++)
-    {
-        if (strcmp(argv[i], "--group") == 0)
-        {
-            return argv[i + 1];
-        }
-    }
-
-    return NULL;
-}
-
-/**
- * Remove "--group VALUE" from argv so that argp does not complain
- * about unknown options.  Returns the new argc.
- */
-static int strip_group_arg(int argc, char *argv[])
-{
-    for (int i = 1; i < argc - 1; i++)
-    {
-        if (strcmp(argv[i], "--group") == 0)
-        {
-            /* Shift everything after the two consumed slots */
-            int new_argc = argc - 2;
-            for (int j = i; j < new_argc; j++)
-            {
-                argv[j] = argv[j + 2];
-            }
-            argv[new_argc] = NULL;
-            return new_argc;
-        }
-    }
-
-    return argc;
 }
 
 /* ------------------------------------------------------------------ */
@@ -189,7 +146,6 @@ static int print_news_report(const NEWS_VECTOR *vector, const ReportConfig *conf
 
 int main(int argc, char *argv[])
 {
-
     /* ---- Parse standard arguments ---- */
 
     ReportConfig reporting_config = {0};
@@ -308,7 +264,7 @@ int main(int argc, char *argv[])
             }
 
 
-//--
+            //--
 
             if (analyze_dir(archive, buf,
                             type,

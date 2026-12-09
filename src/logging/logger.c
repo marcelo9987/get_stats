@@ -1,8 +1,8 @@
 /*
-    logger.c
+logger.c
      Copyright (C) 2026  Marcelo Fort Muñoz
 
-     SPDX-License-Identifier: GPL-3.0-or-later
+     SPDX-License-Identifier: AGPL-3.0-or-later
      SPDX-FileCopyrightText: 2026 Marcelo F.M.
 
 
