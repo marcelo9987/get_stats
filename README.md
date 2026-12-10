@@ -41,7 +41,7 @@ cmake --build build --target get_stats
 ## Usage
 
 To use it, just give it execution rights by using the command ```chmod +x get_stats```
-and then run it with your options. By default, -d \<DIR\> is needed and if not -E -N are detected, both news and events are printed.
+and then run it with your options. By default, -d \<DIR\> and -g dimension1... are needed and if not -E and/or -N are detected, both news and events are printed.
 
 ### Options
 -d : where is the .../fsfe-website/ dir located (note that it MUST end with / )
