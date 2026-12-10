@@ -1,5 +1,5 @@
 /*
-   get_stats
+   countries.h - Country code to name mapping for getStats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 

@@ -1,5 +1,5 @@
 /*
-get_stats
+    data_extraction.h - Data extraction from XML files for getStats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 

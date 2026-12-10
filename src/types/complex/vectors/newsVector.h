@@ -1,5 +1,5 @@
 /*
-get_stats
+    NewsVector.h - News vector structure for getStats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 

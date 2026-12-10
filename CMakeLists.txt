@@ -1,6 +1,6 @@
 #    SPDX-License-Identifier: GPL-3.0-or-later
 #    SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
-cmake_minimum_required(VERSION 3.31.6)
+cmake_minimum_required(VERSION 3.31)
 project(get_stats C)
 
 set(CMAKE_C_STANDARD 11)
@@ -28,6 +28,7 @@ set(GET_STATS_CORE_SOURCES
         src/processing/parser.c
         src/reporting/report.c
         src/config/cfg_parse.c
+        src/config/series_set.c
         src/util/countries.c
         src/util/countries.h
 )
@@ -54,6 +55,7 @@ add_get_stats_test(unit test_languages)
 add_get_stats_test(unit test_vectors)
 add_get_stats_test(unit test_report)
 add_get_stats_test(unit test_arguments)
+add_get_stats_test(unit test_series_set)
 
 add_get_stats_test(integration test_scan_and_parse)
 

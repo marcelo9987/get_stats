@@ -1,5 +1,5 @@
 /*
-get_stats
+    parser.h - XML parsing for getStats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 

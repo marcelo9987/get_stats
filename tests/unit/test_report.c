@@ -3,7 +3,8 @@
 
 #include "test_harness.h"
 
-#include "languages.h"
+#include "util/languages.h"
+#include "config/series_set.h"
 #include "reporting/report.h"
 #include "types/basic/event.h"
 #include "types/basic/news.h"
@@ -132,44 +133,44 @@ static void test_hierarchy_matches_user_stories(void)
 
     root = report_build(events, 3, &config);
     CHECK(root != NULL);
-    CHECK(root->items_count == 3);
+    CHECK(root->events_count == 3);
 
     year = find_child(root, "2026");
     CHECK(year != NULL);
-    CHECK(year->items_count == 3);
+    CHECK(year->events_count == 3);
 
     llw_node = find_child(year, "llw-2026");
     CHECK(llw_node != NULL);
-    CHECK(llw_node->items_count == 1);
+    CHECK(llw_node->events_count == 1);
 
     privacy = find_child(llw_node, "privacy");
     community = find_child(llw_node, "community");
-    CHECK(privacy != NULL && privacy->items_count == 1);
-    CHECK(community != NULL && community->items_count == 1);
-    CHECK(privacy->items_count + community->items_count > llw_node->items_count);
+    CHECK(privacy != NULL && privacy->events_count == 1);
+    CHECK(community != NULL && community->events_count == 1);
+    CHECK(privacy->events_count + community->events_count > llw_node->events_count);
 
     belgium = find_child(privacy, "Belgium");
     brussels = belgium != NULL ? find_child(belgium, "Brussels") : NULL;
-    CHECK(belgium != NULL && belgium->items_count == 1);
-    CHECK(brussels != NULL && brussels->items_count == 1);
+    CHECK(belgium != NULL && belgium->events_count == 1);
+    CHECK(brussels != NULL && brussels->events_count == 1);
 
     summit_node = find_child(year, "summit-2026");
-    CHECK(summit_node != NULL && summit_node->items_count == 1);
+    CHECK(summit_node != NULL && summit_node->events_count == 1);
     privacy = find_child(summit_node, "privacy");
-    CHECK(privacy != NULL && privacy->items_count == 1);
+    CHECK(privacy != NULL && privacy->events_count == 1);
     CHECK(find_child(privacy, "Germany") != NULL);
     CHECK(find_child(find_child(privacy, "Germany"), "Berlin") != NULL);
 
     unknown_series = find_child(year, "unknown");
-    CHECK(unknown_series != NULL && unknown_series->items_count == 1);
+    CHECK(unknown_series != NULL && unknown_series->events_count == 1);
     CHECK(find_child(unknown_series, "untagged") != NULL);
     CHECK(find_child(find_child(unknown_series, "untagged"), "unknown") != NULL);
 
     privacy = find_child(llw_node, "privacy");
     {
         GroupNode *summit_privacy = find_child(summit_node, "privacy");
-        CHECK(privacy->items_count + summit_privacy->items_count == 2);
-        CHECK(root->items_count == 3);
+        CHECK(privacy->events_count + summit_privacy->events_count == 2);
+        CHECK(root->events_count == 3);
     }
 
     report_free(root);
@@ -199,12 +200,12 @@ static void test_values_are_normalized(void)
     CHECK(root->children_count == 2);
     /* Smallest spelling wins, regardless of insertion order */
     CHECK(find_child(root, "GERMANY") != NULL);
-    CHECK(find_child(root, "GERMANY")->items_count == 3);
+    CHECK(find_child(root, "GERMANY")->events_count == 3);
     /* Blank strings count as unknown */
     CHECK(find_child(root, "unknown") != NULL);
     /* Same tag with different spelling counts once */
     CHECK(find_child(find_child(root, "GERMANY"), "Privacy") != NULL);
-    CHECK(find_child(find_child(root, "GERMANY"), "Privacy")->items_count == 1);
+    CHECK(find_child(find_child(root, "GERMANY"), "Privacy")->events_count == 1);
     CHECK(find_child(find_child(root, "GERMANY"), "untagged") != NULL);
 
     report_free(root);
@@ -213,6 +214,87 @@ static void test_values_are_normalized(void)
     event_destroy(b);
     event_destroy(c);
     event_destroy(d);
+}
+
+static void test_country_codes_are_not_grouped_as_tags(void)
+{
+    ReportConfig config = {0};
+    EVENT *with_other_tag = make_event(1, 1, "event-country-tag", NULL, "XK", NULL);
+    EVENT *country_tags_only = make_event(1, 2, "event-country-tags-only", NULL, "XK", NULL);
+    EVENT *unknown_code_tag = make_event(1, 3, "event-unknown-code-tag", NULL, "XK", NULL);
+    const EVENT *events[3] = {with_other_tag, country_tags_only, unknown_code_tag};
+    GroupNode *root;
+
+    event_add_tag(with_other_tag, "xk");
+    event_add_tag(with_other_tag, "conference");
+    event_add_tag(country_tags_only, "US");
+    event_add_tag(unknown_code_tag, "zz");
+
+    CHECK(report_config_parse(&config, "tag,country") == 0);
+    root = report_build(events, 3, &config);
+    CHECK(root != NULL);
+    if (root != NULL)
+    {
+        CHECK(find_child(root, "xk") == NULL);
+        CHECK(find_child(root, "US") == NULL);
+        CHECK(find_child(root, "conference") != NULL);
+        CHECK(find_child(root, "zz") != NULL);
+
+        GroupNode *untagged = find_child(root, "untagged");
+        CHECK(untagged != NULL && untagged->events_count == 1);
+        CHECK(find_child(find_child(root, "conference"), "Republic of Kosovo") != NULL);
+        CHECK(find_child(untagged, "Republic of Kosovo") != NULL);
+        report_free(root);
+    }
+
+    report_config_free(&config);
+    event_destroy(with_other_tag);
+    event_destroy(country_tags_only);
+    event_destroy(unknown_code_tag);
+}
+
+static void test_news_tag_allowlist(void)
+{
+    ReportConfig config = {0};
+    NEWS *article = make_news(1, 1, "news-tag-filter", "Ana");
+    const NEWS *news[1] = {article};
+    GroupNode *root;
+
+    news_add_tag(article, "Newsletter");
+    news_add_tag(article, "staff");
+    news_add_tag(article, "jobs");
+
+    CHECK(report_config_parse(&config, "tag") == 0);
+    CHECK(report_config_set_news_tags(
+              &config, " newsletter, community, podcast, press_release, news ") == 0);
+    root = report_build_news(news, 1, &config);
+    CHECK(root != NULL);
+    if (root != NULL)
+    {
+        CHECK(root->children_count == 2);
+        CHECK(find_child(root, "Newsletter") != NULL);
+        CHECK(find_child(root, "other tags") != NULL);
+        CHECK(find_child(root, "other tags")->events_count == 1);
+        CHECK(find_child(root, "staff") == NULL);
+        CHECK(find_child(root, "jobs") == NULL);
+        report_free(root);
+    }
+
+    CHECK(report_config_set_news_tags(&config, "") == 0);
+    root = report_build_news(news, 1, &config);
+    CHECK(root != NULL);
+    if (root != NULL)
+    {
+        CHECK(root->children_count == 3);
+        CHECK(find_child(root, "Newsletter") != NULL);
+        CHECK(find_child(root, "staff") != NULL);
+        CHECK(find_child(root, "jobs") != NULL);
+        CHECK(find_child(root, "other tags") == NULL);
+        report_free(root);
+    }
+
+    report_config_free(&config);
+    news_destroy(article);
 }
 
 static void test_output_order_is_deterministic(void)
@@ -249,9 +331,11 @@ static void test_empty_report(void)
     CHECK(report_config_parse(&config, "year") == 0);
     root = report_build(NULL, 0, &config);
     CHECK(root != NULL);
-    CHECK(root->items_count == 0);
+    CHECK(root->events_count == 0);
+    CHECK(root->sessions_count == 0);
     CHECK(root->children_count == 0);
-    report_print(NULL);
+    report_print(NULL, REPORT_EVENTS);
+    report_print_total(NULL, REPORT_NEWS);
 
     report_free(root);
     report_config_free(&config);
@@ -283,27 +367,27 @@ static void test_news_report(void)
     CHECK(report_config_parse(&config, "year,tag,author") == 0);
     root = report_build_news(news, 4, &config);
     CHECK(root != NULL);
-    CHECK(root->items_count == 4);
+    CHECK(root->events_count == 4);
     CHECK(root->children_count == 2);
     CHECK_STREQ(root->children[0]->name, "2026");
     CHECK_STREQ(root->children[1]->name, "unknown");
 
     year = find_child(root, "2026");
-    CHECK(year != NULL && year->items_count == 3);
+    CHECK(year != NULL && year->events_count == 3);
 
     /* One news item can be in several classifications */
     newsletter = find_child(year, "Newsletter");
     podcast = find_child(year, "podcast");
-    CHECK(newsletter != NULL && newsletter->items_count == 2);
-    CHECK(podcast != NULL && podcast->items_count == 1);
+    CHECK(newsletter != NULL && newsletter->events_count == 2);
+    CHECK(podcast != NULL && podcast->events_count == 1);
     CHECK(find_child(year, "untagged") != NULL);
-    CHECK(newsletter->items_count + podcast->items_count +
-          find_child(year, "untagged")->items_count > year->items_count);
+    CHECK(newsletter->events_count + podcast->events_count +
+          find_child(year, "untagged")->events_count > year->events_count);
 
     /* Authors are normalized like any other value */
     CHECK(newsletter->children_count == 1);
     CHECK(find_child(newsletter, "Ana") != NULL);
-    CHECK(find_child(newsletter, "Ana")->items_count == 2);
+    CHECK(find_child(newsletter, "Ana")->events_count == 2);
     CHECK(find_child(find_child(year, "untagged"), NEWS_DEFAULT_AUTHOR) != NULL);
 
     CHECK(find_child(find_child(find_child(root, "unknown"), "podcast"), "Matthias") != NULL);
@@ -350,7 +434,7 @@ static void test_dimensions_missing_for_a_type_are_skipped(void)
     report_config_free(&config);
     CHECK(report_config_parse(&config, "author") == 0);
     root = report_build(events, 1, &config);
-    CHECK(root != NULL && root->items_count == 1 && root->children_count == 0);
+    CHECK(root != NULL && root->events_count == 1 && root->children_count == 0);
     report_free(root);
 
     report_config_free(&config);
@@ -358,14 +442,176 @@ static void test_dimensions_missing_for_a_type_are_skipped(void)
     news_destroy(article);
 }
 
+/* --------------------------------------------------
+ * Grouped series (groups.xml)
+ * -------------------------------------------------- */
+
+static int has_counts(const GroupNode *node, size_t events, size_t sessions)
+{
+    return node != NULL &&
+           node->events_count == events &&
+           node->sessions_count == sessions;
+}
+
+static EVENT *make_session(int year, int day, const char *identifier, const char *series)
+{
+    EVENT *event = make_event(1, day, identifier, series, "Italy", "Bolzano");
+    const date when = {.year = year, .month = 11, .day = day};
+
+    event_set_date(event, &when);
+    return event;
+}
+
+/*
+ * sfscon-2026: 3 sessions (A: talk; B: talk, workshop; C: workshop)
+ * sfscon-2025: 1 session (another edition)
+ * bonn-meeting-2026: 2 sessions, not in the list
+ * one-shot-2026: 2 events, not in the list
+ */
+static void test_grouped_series_count_once_per_edition(void)
+{
+    ReportConfig config = {0};
+    SERIES_SET *grouped = series_set_create();
+    EVENT *a = make_session(2026, 7, "event-sfscon-a", "sfscon-2026");
+    EVENT *b = make_session(2026, 7, "event-sfscon-b", "SFSCON-2026 ");
+    EVENT *c = make_session(2026, 8, "event-sfscon-c", "sfscon-2026");
+    EVENT *old = make_session(2025, 8, "event-sfscon-old", "sfscon-2025");
+    EVENT *bonn1 = make_session(2026, 1, "event-bonn-1", "bonn-meeting-2026");
+    EVENT *bonn2 = make_session(2026, 2, "event-bonn-2", "bonn-meeting-2026");
+    EVENT *shot1 = make_session(2026, 3, "event-shot-1", "one-shot-2026");
+    EVENT *shot2 = make_session(2026, 4, "event-shot-2", "one-shot-2026");
+    const EVENT *events[8] = {a, b, c, old, bonn1, bonn2, shot1, shot2};
+    GroupNode *root;
+    GroupNode *year;
+    GroupNode *sfscon;
+
+    event_add_tag(a, "talk");
+    event_add_tag(b, "talk");
+    event_add_tag(b, "workshop");
+    event_add_tag(c, "workshop");
+
+    CHECK(series_set_add(grouped, "sfscon") == 0);
+    CHECK(report_config_parse(&config, "year,series,tag") == 0);
+    config.grouped_series = grouped;
+
+    root = report_build(events, 8, &config);
+    CHECK(root != NULL);
+    if (root == NULL)
+    {
+        return;
+    }
+
+    /* 2 sfscon editions + 2 bonn meetings + 2 one-shot events */
+    CHECK(has_counts(root, 6, 8));
+
+    year = find_child(root, "2026");
+    CHECK(has_counts(year, 5, 7));
+    CHECK(has_counts(find_child(root, "2025"), 1, 1));
+
+    /* One edition, whatever the spelling of the series */
+    sfscon = find_child(year, "SFSCON-2026");
+    CHECK(has_counts(sfscon, 1, 3));
+
+    /* Union: the edition counts once in every tag of its sessions */
+    CHECK(has_counts(find_child(sfscon, "talk"), 1, 2));
+    CHECK(has_counts(find_child(sfscon, "workshop"), 1, 2));
+
+    /* Series outside the list count event by event */
+    CHECK(has_counts(find_child(year, "bonn-meeting-2026"), 2, 2));
+    CHECK(has_counts(find_child(year, "one-shot-2026"), 2, 2));
+
+    report_free(root);
+
+    /* Same rule when the series is not a grouping dimension */
+    report_config_free(&config);
+    CHECK(report_config_parse(&config, "tag,country") == 0);
+    config.grouped_series = grouped;
+    root = report_build(events, 8, &config);
+    CHECK(root != NULL);
+    if (root != NULL)
+    {
+        CHECK(has_counts(root, 6, 8));
+        CHECK(has_counts(find_child(root, "talk"), 1, 2));
+        CHECK(has_counts(find_child(root, "workshop"), 1, 2));
+        CHECK(has_counts(find_child(find_child(root, "talk"), "Italy"), 1, 2));
+        CHECK(has_counts(find_child(root, "untagged"), 5, 5));
+        report_free(root);
+    }
+
+    report_config_free(&config);
+    series_set_destroy(grouped);
+    for (size_t i = 0; i < 8; i++)
+    {
+        event_destroy((EVENT *) events[i]);
+    }
+}
+
+static void test_without_grouped_series_every_event_counts(void)
+{
+    ReportConfig config = {0};
+    EVENT *a = make_session(2026, 7, "event-sfscon-a", "sfscon-2026");
+    EVENT *b = make_session(2026, 8, "event-sfscon-b", "sfscon-2026");
+    const EVENT *events[2] = {a, b};
+    SERIES_SET *empty = series_set_create();
+    GroupNode *root;
+
+    CHECK(report_config_parse(&config, "series") == 0);
+
+    /* No groups.xml */
+    root = report_build(events, 2, &config);
+    CHECK(has_counts(root, 2, 2));
+    CHECK(has_counts(find_child(root, "sfscon-2026"), 2, 2));
+    report_free(root);
+
+    /* Empty <serieset/> */
+    config.grouped_series = empty;
+    root = report_build(events, 2, &config);
+    CHECK(has_counts(root, 2, 2));
+    report_free(root);
+
+    report_config_free(&config);
+    series_set_destroy(empty);
+    event_destroy(a);
+    event_destroy(b);
+}
+
+static void test_news_are_not_grouped(void)
+{
+    ReportConfig config = {0};
+    SERIES_SET *grouped = series_set_create();
+    NEWS *a = make_news(4, 1, "news-20260401-a", "Ana");
+    NEWS *b = make_news(5, 2, "news-20260502-b", "Ana");
+    const NEWS *news[2] = {a, b};
+    GroupNode *root;
+
+    series_set_add(grouped, "sfscon");
+    CHECK(report_config_parse(&config, "year,author") == 0);
+    config.grouped_series = grouped;
+
+    root = report_build_news(news, 2, &config);
+    CHECK(has_counts(root, 2, 2));
+    CHECK(has_counts(find_child(find_child(root, "2026"), "Ana"), 2, 2));
+    report_free(root);
+
+    report_config_free(&config);
+    series_set_destroy(grouped);
+    news_destroy(a);
+    news_destroy(b);
+}
+
 int main(void)
 {
     test_config_parse();
     test_hierarchy_matches_user_stories();
     test_values_are_normalized();
+    test_country_codes_are_not_grouped_as_tags();
+    test_news_tag_allowlist();
     test_output_order_is_deterministic();
     test_empty_report();
     test_news_report();
     test_dimensions_missing_for_a_type_are_skipped();
+    test_grouped_series_count_once_per_edition();
+    test_without_grouped_series_every_event_counts();
+    test_news_are_not_grouped();
     return test_summary("unit/report");
 }

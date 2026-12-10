@@ -1,5 +1,5 @@
 /*
-   countries.c - get_stats suite
+   countries.c - get_stats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 
@@ -35,7 +35,7 @@ char *decode_country_name(const char *country_code)
     {
         const char *code;
         const char *name;
-    } country_table[] =
+    } country_table[] = //yes, another enormous static table, but we don't expect the country list to change often, and this is a simple solution for now (v1)
     {
         {.code = "AD", .name = "Andorra"},
         {.code = "AE", .name = "United Arab Emirates"},
@@ -284,6 +284,7 @@ char *decode_country_name(const char *country_code)
         {.code = "VU", .name = "Vanuatu"},
         {.code = "WF", .name = "Wallis and Futuna"},
         {.code = "WS", .name = "Samoa"},
+        {.code = "XK", .name="Republic of Kosovo"},
         {.code = "YE", .name = "Yemen"},
         {.code = "YT", .name = "Mayotte"},
         {.code = "ZA", .name = "South Africa"},

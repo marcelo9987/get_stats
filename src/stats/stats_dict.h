@@ -1,5 +1,5 @@
 /*
-get_stats
+    stats_dict.h - get_stats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 

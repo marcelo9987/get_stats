@@ -5,7 +5,7 @@
 
 #include <stdio.h>
 
-#include "languages.h"
+#include "util/languages.h"
 #include "types/basic/news.h"
 
 static NEWS *sample_news(void)

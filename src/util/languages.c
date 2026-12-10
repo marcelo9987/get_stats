@@ -1,5 +1,5 @@
 /*
-   get_stats
+   languages.c - Language utilities for getStats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 
@@ -33,7 +33,7 @@ const static struct
     Language    language;
     const char *name;
     const char *code;
-} conversion_table[] =
+} conversion_table[] = // if you add a new language, make sure to update the Language enum in languages.h accordingly
 {
     {.language = LANG_AA, .name = "Afar", .code = "aa"},
     {.language = LANG_AB, .name = "Abkhazian", .code = "ab"},

@@ -1,5 +1,5 @@
 /*
-   get_stats
+   arguments.h - Command line arguments parsing for getStats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 
@@ -35,6 +35,7 @@ struct arguments
     int end_year, end_month, end_day;
     int scan_news, scan_events;
     int verbose;
+    const char *series_file; /* groups.xml with the series counted once per edition */
     ReportConfig *reporting_config;
 };
 

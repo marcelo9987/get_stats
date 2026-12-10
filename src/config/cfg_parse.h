@@ -4,8 +4,7 @@
  * SPDX-License-Identifier: LicenseRef-cfg-parse-public-domain
  */
 
-#ifndef CFG_STRUCT_H_
-#define CFG_STRUCT_H_
+#pragma once
 
 #define CFG_MAX_LINE 1024
 
@@ -34,4 +33,3 @@ void cfg_set(struct cfg_struct *, const char *, const char *);
 /* Delete key (+value) from cfg_struct */
 void cfg_delete(struct cfg_struct *, const char *);
 
-#endif

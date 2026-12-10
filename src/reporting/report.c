@@ -1,5 +1,5 @@
 /*
-    report.c - get_stats suite
+    report.c - get_stats
 
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
@@ -23,8 +23,8 @@
  */
 #include "reporting/report.h"
 
-#include <stdio.h>
 #include <ctype.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -257,9 +257,80 @@ void report_config_free(ReportConfig *config)
     }
 
     free(config->dimensions);
-
+    for (size_t i = 0; i < config->news_tags_count; i++)
+    {
+        free(config->news_tags[i]);
+    }
+    free(config->news_tags);
     config->dimensions = NULL;
     config->count      = 0;
+    config->news_tags = NULL;
+    config->news_tags_count = 0;
+}
+
+int report_config_set_news_tags(
+    ReportConfig *config,
+    const char *input
+)
+{
+    if (config == NULL)
+    {
+        fprintf(stderr, "Error: cannot set news tags on a NULL report configuration.\n");
+        return -1;
+    }
+
+    char **tags = NULL;
+    size_t tags_count = 0;
+    char *copy = string_duplicate(input != NULL ? input : "");
+
+    if (copy == NULL)
+    {
+        return -1;
+    }
+
+    for (char *token = strtok(copy, ",");
+         token != NULL;
+         token = strtok(NULL, ","))
+    {
+        char *tag = string_normalize(token);
+        if (tag == NULL)
+        {
+            goto error;
+        }
+        if (*tag == '\0')
+        {
+            free(tag);
+            continue;
+        }
+
+        char **new_tags = realloc(tags, (tags_count + 1) * sizeof(*tags));
+        if (new_tags == NULL)
+        {
+            free(tag);
+            goto error;
+        }
+        tags = new_tags;
+        tags[tags_count++] = tag;
+    }
+
+    free(copy);
+    for (size_t i = 0; i < config->news_tags_count; i++)
+    {
+        free(config->news_tags[i]);
+    }
+    free(config->news_tags);
+    config->news_tags = tags;
+    config->news_tags_count = tags_count;
+    return 0;
+
+error:
+    free(copy);
+    for (size_t i = 0; i < tags_count; i++)
+    {
+        free(tags[i]);
+    }
+    free(tags);
+    return -1;
 }
 
 /* --------------------------------------------------
@@ -285,6 +356,7 @@ typedef struct
         const EVENT *event;
         const NEWS * news;
     };
+    const char *unit_key;
 } ReportItem;
 
 /* Whether the content type has the given dimension at all. */
@@ -319,6 +391,81 @@ static size_t item_tag_count(const ReportItem *item)
                : news_get_tag_count(item->news);
 }
 
+static int is_country_code_tag(const char *tag)
+{
+    const char *start = tag;
+    const char *end = tag + strlen(tag);
+
+    while (start < end && isspace((unsigned char) *start))
+    {
+        start++;
+    }
+    while (end > start && isspace((unsigned char) end[-1]))
+    {
+        end--;
+    }
+    if (end - start != 2 ||
+        !isalpha((unsigned char) start[0]) ||
+        !isalpha((unsigned char) start[1]))
+    {
+        return 0;
+    }
+
+    const char code[] = {
+        (char) toupper((unsigned char) start[0]),
+        (char) toupper((unsigned char) start[1]),
+        '\0'
+    };
+    char *country_name = decode_country_name(code);
+
+    if (country_name == NULL)
+    {
+        return 0;
+    }
+
+    const int is_country = strncmp(
+        country_name,
+        "Unknown country code: ",
+        strlen("Unknown country code: ")) != 0;
+    free(country_name);
+    return is_country;
+}
+static int is_allowed_tag(const ReportConfig *config, const char *tag)
+{
+    if (config->news_tags_count == 0)
+    {
+        return 1;
+    }
+
+    for (size_t i = 0; i < config->news_tags_count; i++)
+    {
+        if (string_casecmp(tag, config->news_tags[i]) == 0)
+        {
+            return 1;
+        }
+    }
+    return 0;
+}
+
+static size_t item_non_country_tag_count(const ReportItem *item)
+{
+    const size_t count = item_tag_count(item);
+    size_t       kept  = 0;
+
+    for (size_t i = 0; i < count; i++)
+    {
+        const char *tag = item->kind == ITEM_EVENT
+                              ? event_get_tag(item->event, i)
+                              : news_get_tag(item->news, i);
+        if (tag != NULL && !is_country_code_tag(tag))
+        {
+            kept++;
+        }
+    }
+
+    return kept;
+}
+
 static size_t item_dimension_count(
     const ReportItem *item,
     GroupDimension    dimension
@@ -326,7 +473,7 @@ static size_t item_dimension_count(
 {
     if (dimension == GROUP_TAG)
     {
-        const size_t ntags = item_tag_count(item);
+        const size_t ntags = item_non_country_tag_count(item);
         return ntags > 0 ? ntags : 1;
     }
 
@@ -335,6 +482,7 @@ static size_t item_dimension_count(
 
 static const char *item_dimension_raw_value(
     const ReportItem *item,
+    const ReportConfig *config,
     GroupDimension    dimension,
     size_t            index,
     char *            buffer,
@@ -363,9 +511,30 @@ static const char *item_dimension_raw_value(
             return is_event ? event_get_series(item->event) : NULL;
 
         case GROUP_TAG:
-            return is_event
-                       ? event_get_tag(item->event, index)
-                       : news_get_tag(item->news, index);
+        {
+            const size_t count = item_tag_count(item);
+            size_t       visible_index = 0;
+
+            for (size_t i = 0; i < count; i++)
+            {
+                const char *tag = is_event
+                                      ? event_get_tag(item->event, i)
+                                      : news_get_tag(item->news, i);
+                if (tag == NULL || is_country_code_tag(tag))
+                {
+                    continue;
+                }
+                if (visible_index++ == index)
+                {
+                    if (!is_event && !is_allowed_tag(config, tag))
+                    {
+                        return "other tags";
+                    }
+                    return tag;
+                }
+            }
+            return NULL;
+        }
 
         case GROUP_COUNTRY:
             return is_event ? event_get_country(item->event) : NULL;
@@ -395,13 +564,14 @@ static const char *item_dimension_raw_value(
  */
 static char *item_dimension_value(
     const ReportItem *item,
+    const ReportConfig *config,
     GroupDimension    dimension,
     size_t            index
 )
 {
     char        buffer[32];
     const char *raw = item_dimension_raw_value(
-        item, dimension, index, buffer, sizeof(buffer));
+        item, config, dimension, index, buffer, sizeof(buffer));
     const char *fallback = dimension == GROUP_TAG ? UNTAGGED_VALUE : UNKNOWN_VALUE;
 
     if (raw == NULL)
@@ -423,6 +593,59 @@ static char *item_dimension_value(
     }
 
     return value;
+}
+
+static int item_unit_key(
+    const ReportItem *item,
+    const ReportConfig *config,
+    char **key
+)
+{
+    const char *prefix;
+    const char *value;
+    char *normalized = NULL;
+
+    *key = NULL;
+
+    if (item->kind == ITEM_EVENT && config->grouped_series != NULL &&
+        series_set_contains(
+            config->grouped_series, event_get_series(item->event)))
+    {
+        normalized = string_normalize(event_get_series(item->event));
+
+        if (normalized == NULL)
+        {
+            return -1;
+        }
+
+        prefix = "series:";
+        value  = normalized;
+    }
+    else
+    {
+        prefix = "item:";
+        value = item->kind == ITEM_EVENT
+                    ? event_get_identifier(item->event)
+                    : news_get_identifier(item->news);
+
+        if (value == NULL)
+        {
+            return 0;
+        }
+    }
+
+    const size_t key_length = strlen(prefix) + strlen(value) + 1;
+    *key = malloc(key_length);
+
+    if (*key == NULL)
+    {
+        free(normalized);
+        return -1;
+    }
+
+    snprintf(*key, key_length, "%s%s", prefix, value);
+    free(normalized);
+    return 0;
 }
 
 /* --------------------------------------------------
@@ -495,6 +718,51 @@ static int group_add_child(
     return 0;
 }
 
+static int node_has_unit(const GroupNode *node, const char *key)
+{
+    for (size_t i = 0; i < node->seen_units_count; i++)
+    {
+        if (string_casecmp(node->seen_units[i], key) == 0)
+        {
+            return 1;
+        }
+    }
+
+    return 0;
+}
+
+static int node_add_unit(GroupNode *node, const char *key)
+{
+    if (node->seen_units_count == node->seen_units_capacity)
+    {
+        const size_t new_capacity = node->seen_units_capacity == 0
+                                        ? 4
+                                        : node->seen_units_capacity * 2;
+        char **tmp = realloc(
+            node->seen_units,
+            new_capacity * sizeof(char *)
+        );
+
+        if (tmp == NULL)
+        {
+            return -1;
+        }
+
+        node->seen_units          = tmp;
+        node->seen_units_capacity = new_capacity;
+    }
+
+    char *copy = string_duplicate(key);
+
+    if (copy == NULL)
+    {
+        return -1;
+    }
+
+    node->seen_units[node->seen_units_count++] = copy;
+    return 0;
+}
+
 void report_free(GroupNode *root)
 {
     if (root == NULL)
@@ -507,6 +775,12 @@ void report_free(GroupNode *root)
         report_free(root->children[i]);
     }
 
+    for (size_t i = 0; i < root->seen_units_count; i++)
+    {
+        free(root->seen_units[i]);
+    }
+
+    free(root->seen_units);
     free(root->children);
     free(root->name);
     free(root);
@@ -523,14 +797,22 @@ static int insert_item(
     size_t              level
 )
 {
-    /*
-     * Count this item at the current node.
-     *
-     * Each item reaches a particular node only once
-     * per distinct value in the current dimension.
-     */
+    /* Sessions count every item; events count each unit once per node. */
+    node->sessions_count++;
 
-    node->items_count++;
+    if (item->unit_key == NULL)
+    {
+        node->events_count++;
+    }
+    else if (!node_has_unit(node, item->unit_key))
+    {
+        if (node_add_unit(node, item->unit_key) != 0)
+        {
+            return -1;
+        }
+
+        node->events_count++;
+    }
 
     /* Skip dimensions this content type does not have */
     while (level < config->count &&
@@ -554,7 +836,7 @@ static int insert_item(
 
     for (size_t i = 0; i < values_count; i++)
     {
-        char *value = item_dimension_value(item, dimension, i);
+        char *value = item_dimension_value(item, config, dimension, i);
 
         if (value == NULL)
         {
@@ -571,7 +853,7 @@ static int insert_item(
 
         for (size_t j = 0; j < i && !duplicate; j++)
         {
-            char *previous = item_dimension_value(item, dimension, j);
+            char *previous = item_dimension_value(item, config, dimension, j);
 
             if (previous == NULL)
             {
@@ -720,7 +1002,19 @@ static GroupNode *report_build_items(
             item.news = items[i];
         }
 
-        if (insert_item(root, &item, config, 0) != 0)
+        char *key = NULL;
+
+        if (item_unit_key(&item, config, &key) != 0)
+        {
+            report_free(root);
+            return NULL;
+        }
+
+        item.unit_key = key;
+        int insert_result = insert_item(root, &item, config, 0);
+        free(key);
+
+        if (insert_result != 0)
         {
             report_free(root);
             return NULL;
@@ -756,9 +1050,30 @@ GroupNode *report_build_news(
  * Tree output
  * -------------------------------------------------- */
 
+static void print_counts(
+    size_t     events,
+    size_t     sessions,
+    ReportKind kind
+)
+{
+    if (kind == REPORT_NEWS)
+    {
+        printf("%zu news", events);
+        return;
+    }
+
+    printf("%zu %s", events, events == 1 ? "event" : "events");
+
+    if (sessions != events)
+    {
+        printf(" (%zu %s)", sessions, sessions == 1 ? "session" : "sessions");
+    }
+}
+
 static void group_print_recursive(
     const GroupNode *node,
-    size_t           depth
+    size_t           depth,
+    ReportKind       kind
 )
 {
     if (node == NULL)
@@ -773,26 +1088,45 @@ static void group_print_recursive(
             printf("    ");
         }
 
-        printf("%s: %zu items\n",
-               node->name,
-               node->items_count);
+        printf("%s: ", node->name);
+        print_counts(node->events_count, node->sessions_count, kind);
+        printf("\n");
     }
 
     for (size_t i = 0; i < node->children_count; i++)
     {
         group_print_recursive(
             node->children[i],
-            depth + 1
+            depth + 1,
+            kind
         );
     }
 }
 
-void report_print(const GroupNode *root)
+void report_print(const GroupNode *root, ReportKind kind)
 {
     if (root == NULL)
     {
         return;
     }
 
-    group_print_recursive(root, 0);
+    group_print_recursive(root, 0, kind);
+}
+
+void report_print_total(const GroupNode *root, ReportKind kind)
+{
+    if (root == NULL)
+    {
+        return;
+    }
+
+    printf("Total %s: %zu", kind == REPORT_NEWS ? "news" : "events", root->events_count);
+
+    if (kind == REPORT_EVENTS && root->sessions_count != root->events_count)
+    {
+        printf(" (%zu %s)", root->sessions_count,
+               root->sessions_count == 1 ? "session" : "sessions");
+    }
+
+    printf("\n");
 }

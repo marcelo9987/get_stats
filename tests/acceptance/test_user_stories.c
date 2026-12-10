@@ -48,6 +48,24 @@ static const char *PODCAST_ITEM =
     "<html>\n"
     "<tags><tag key=\"podcast\"/><tag key=\"newsletter\"/></tags></html>\n";
 
+static const char *SFSCON_SESSION =
+    "<?xml version=\"1.0\"?>\n"
+    "<eventset><event>\n"
+    "<series>sfscon-2026</series>\n"
+    "<country>IT</country>\n"
+    "<city>Bolzano</city>\n"
+    "<tags><tag key=\"talk\"/></tags>\n"
+    "</event></eventset>\n";
+
+static const char *BONN_MEETING =
+    "<?xml version=\"1.0\"?>\n"
+    "<eventset><event>\n"
+    "<series>bonn-meeting-2026</series>\n"
+    "<country>DE</country>\n"
+    "<city>Bonn</city>\n"
+    "<tags><tag key=\"meeting\"/></tags>\n"
+    "</event></eventset>\n";
+
 static int write_file(const char *path, const char *contents)
 {
     FILE *file = fopen(path, "w");
@@ -240,6 +258,167 @@ static int build_site(const char *root)
     return write_file(path, PODCAST_ITEM);
 }
 
+/*
+ * A second site for the grouped series:
+ *   sfscon-2026: 3 sessions (one of them also translated)
+ *   bonn-meeting-2026: 2 meetings
+ * plus directories used as working directory:
+ *   <root>/            groups.xml listing "SFSCON"
+ *   <root>/other.xml   listing "bonn-meeting"
+ *   <root>/broken/     malformed groups.xml
+ *   <root>/wrong/      groups.xml with another root element
+ */
+static int build_grouped_site(const char *root)
+{
+    static const char *const files[][2] = {
+        {"event-20261107-sfscon-a.en.xml", NULL},
+        {"event-20261107-sfscon-a.de.xml", NULL},
+        {"event-20261107-sfscon-b.en.xml", NULL},
+        {"event-20261108-sfscon-c.en.xml", NULL},
+        {"event-20260115-bonn.en.xml", "bonn"},
+        {"event-20260215-bonn.en.xml", "bonn"},
+    };
+    const char *const directories[] = {"fsfe.org", "fsfe.org/events", "fsfe.org/events/2026",
+                                       "broken", "wrong"};
+    char path[512];
+
+    for (size_t i = 0; i < sizeof directories / sizeof directories[0]; i++)
+    {
+        snprintf(path, sizeof path, "%s/%s", root, directories[i]);
+        if (!make_directory(path))
+        {
+            return 0;
+        }
+    }
+
+    for (size_t i = 0; i < sizeof files / sizeof files[0]; i++)
+    {
+        snprintf(path, sizeof path, "%s/fsfe.org/events/2026/%s", root, files[i][0]);
+        if (!write_file(path, files[i][1] != NULL ? BONN_MEETING : SFSCON_SESSION))
+        {
+            return 0;
+        }
+    }
+
+    snprintf(path, sizeof path, "%s/groups.xml", root);
+    if (!write_file(path, "<serieset>\n    <series>SFSCON</series>\n</serieset>\n"))
+    {
+        return 0;
+    }
+    snprintf(path, sizeof path, "%s/other.xml", root);
+    if (!write_file(path, "<serieset><series>bonn-meeting</series></serieset>"))
+    {
+        return 0;
+    }
+    snprintf(path, sizeof path, "%s/broken/groups.xml", root);
+    if (!write_file(path, "<serieset><series>sfscon"))
+    {
+        return 0;
+    }
+    snprintf(path, sizeof path, "%s/wrong/groups.xml", root);
+    return write_file(path, "<eventset><series>sfscon</series></eventset>");
+}
+
+/* Runs the event report of the grouped site from cwd, with an optional --series-file. */
+static char *run_grouped(const char *binary, const char *root, const char *cwd,
+                         const char *series_file, int *exit_code)
+{
+    char directory[512];
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {
+        (char *) binary,
+        "-d",
+        directory,
+        "-b",
+        "2026-01-01",
+        "-e",
+        "2026-12-31",
+        "-E",
+        "-g",
+        "year,series",
+        series_file != NULL ? "--series-file" : NULL,
+        (char *) series_file,
+        NULL,
+    };
+
+    return run_tool(argv, cwd, exit_code);
+}
+
+static void test_grouped_series_from_working_directory(const char *binary, const char *root)
+{
+    int exit_code = -1;
+    char *output = run_grouped(binary, root, root, NULL, &exit_code);
+
+    CHECK(output != NULL);
+    CHECK(exit_code == 0);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Total events: 3 (5 sessions)\n") != NULL);
+        CHECK(strstr(output, "2026: 3 events (5 sessions)\n") != NULL);
+        CHECK(strstr(output, "sfscon-2026: 1 event (3 sessions)\n") != NULL);
+        CHECK(strstr(output, "bonn-meeting-2026: 2 events\n") != NULL);
+        free(output);
+    }
+}
+
+static void test_series_file_option_replaces_default(const char *binary, const char *root)
+{
+    char other[512];
+    int exit_code = -1;
+    char *output;
+
+    snprintf(other, sizeof other, "%s/other.xml", root);
+    output = run_grouped(binary, root, root, other, &exit_code);
+
+    CHECK(output != NULL);
+    CHECK(exit_code == 0);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Total events: 4 (5 sessions)\n") != NULL);
+        CHECK(strstr(output, "bonn-meeting-2026: 1 event (2 sessions)\n") != NULL);
+        CHECK(strstr(output, "sfscon-2026: 3 events\n") != NULL);
+        free(output);
+    }
+}
+
+static void test_missing_series_file_counts_every_event(const char *binary, const char *root)
+{
+    int exit_code = -1;
+    char *output = run_grouped(binary, root, root, "does-not-exist.xml", &exit_code);
+
+    CHECK(output != NULL);
+    CHECK(exit_code == 0);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Total events: 5\n") != NULL);
+        CHECK(strstr(output, "sfscon-2026: 3 events\n") != NULL);
+        CHECK(strstr(output, "bonn-meeting-2026: 2 events\n") != NULL);
+        free(output);
+    }
+}
+
+static void test_malformed_series_file_fails(const char *binary, const char *root)
+{
+    const char *const subdirectories[] = {"broken", "wrong"};
+    char cwd[512];
+
+    for (size_t i = 0; i < 2; i++)
+    {
+        int exit_code = -1;
+        char *output;
+
+        snprintf(cwd, sizeof cwd, "%s/%s", root, subdirectories[i]);
+        output = run_grouped(binary, root, cwd, NULL, &exit_code);
+        CHECK(exit_code != 0 && exit_code != 126 && exit_code != 127);
+        if (output != NULL)
+        {
+            /* No report is printed with a wrong configuration */
+            CHECK(strstr(output, "Event Report") == NULL);
+            free(output);
+        }
+    }
+}
+
 static void test_event_report_follows_the_stories(const char *binary, const char *root)
 {
     char directory[512];
@@ -268,17 +447,17 @@ static void test_event_report_follows_the_stories(const char *binary, const char
         return;
     }
 
-    CHECK(strstr(output, "Total events scanned: 2") != NULL);
-    CHECK(strstr(output, "2026: 2 items") != NULL);
-    CHECK(strstr(output, "llw-2026: 1 items") != NULL);
-    CHECK(strstr(output, "summit-2026: 1 items") != NULL);
-    CHECK(strstr(output, "privacy: 1 items") != NULL);
-    CHECK(strstr(output, "community: 1 items") != NULL);
-    CHECK(strstr(output, "campaign: 1 items") != NULL);
-    CHECK(strstr(output, "Belgium: 1 items") != NULL);
-    CHECK(strstr(output, "Brussels: 1 items") != NULL);
-    CHECK(strstr(output, "Germany: 1 items") != NULL);
-    CHECK(strstr(output, "Berlin: 1 items") != NULL);
+    CHECK(strstr(output, "Total events: 2\n") != NULL);
+    CHECK(strstr(output, "2026: 2 events\n") != NULL);
+    CHECK(strstr(output, "llw-2026: 1 event\n") != NULL);
+    CHECK(strstr(output, "summit-2026: 1 event\n") != NULL);
+    CHECK(strstr(output, "privacy: 1 event\n") != NULL);
+    CHECK(strstr(output, "community: 1 event\n") != NULL);
+    CHECK(strstr(output, "campaign: 1 event\n") != NULL);
+    CHECK(strstr(output, "Belgium: 1 event\n") != NULL);
+    CHECK(strstr(output, "Brussels: 1 event\n") != NULL);
+    CHECK(strstr(output, "Germany: 1 event\n") != NULL);
+    CHECK(strstr(output, "Berlin: 1 event\n") != NULL);
     CHECK(strstr(output, "old-2025") == NULL);
     CHECK(strstr(output, "Vigo") == NULL);
 
@@ -312,7 +491,7 @@ static void test_news_scan_does_not_inflate_events(const char *binary, const cha
     {
         /* Only news were requested: no event report at all */
         CHECK(strstr(output, "Event Report") == NULL);
-        CHECK(strstr(output, "Total news scanned: 2") != NULL);
+        CHECK(strstr(output, "Total news: 2\n") != NULL);
         free(output);
     }
 }
@@ -355,13 +534,13 @@ static void test_news_report_follows_the_stories(const char *binary, const char 
         return;
     }
 
-    CHECK(strstr(events, "Total events scanned: 2") != NULL);
-    CHECK(strstr(news, "Total news scanned: 2") != NULL);
-    CHECK(strstr(news, "2026: 2 items") != NULL);
-    CHECK(strstr(news, "newsletter: 2 items") != NULL);
-    CHECK(strstr(news, "podcast: 1 items") != NULL);
-    CHECK(strstr(news, "Ana: 1 items") != NULL);
-    CHECK(strstr(news, "FSFE Team: 1 items") != NULL);
+    CHECK(strstr(events, "Total events: 2\n") != NULL);
+    CHECK(strstr(news, "Total news: 2\n") != NULL);
+    CHECK(strstr(news, "2026: 2 news\n") != NULL);
+    CHECK(strstr(news, "newsletter: 2 news\n") != NULL);
+    CHECK(strstr(news, "podcast: 1 news\n") != NULL);
+    CHECK(strstr(news, "Ana: 1 news\n") != NULL);
+    CHECK(strstr(news, "FSFE Team: 1 news\n") != NULL);
     /* Series does not exist for news and is skipped */
     CHECK(strstr(news, "unknown") == NULL);
     CHECK(strstr(news, "llw-2026") == NULL);
@@ -388,6 +567,7 @@ static void test_missing_directory_fails(const char *binary, const char *root)
 int main(int argc, char **argv)
 {
     char root[] = "/tmp/get_stats_acceptance_XXXXXX";
+    char grouped_root[] = "/tmp/get_stats_grouped_XXXXXX";
 
     if (argc < 2)
     {
@@ -402,5 +582,13 @@ int main(int argc, char **argv)
     test_news_report_follows_the_stories(argv[1], root);
     test_missing_directory_fails(argv[1], root);
     remove_tree(root);
+
+    CHECK(mkdtemp(grouped_root) != NULL);
+    CHECK(build_grouped_site(grouped_root));
+    test_grouped_series_from_working_directory(argv[1], grouped_root);
+    test_series_file_option_replaces_default(argv[1], grouped_root);
+    test_missing_series_file_counts_every_event(argv[1], grouped_root);
+    test_malformed_series_file_fails(argv[1], grouped_root);
+    remove_tree(grouped_root);
     return test_summary("acceptance/user_stories");
 }

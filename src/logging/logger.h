@@ -1,5 +1,5 @@
 /*
-   logger.h
+   logger.h - get_stats
      Copyright (C) 2026  Marcelo Fort Muñoz
 
      SPDX-License-Identifier: AGPL-3.0-or-later
