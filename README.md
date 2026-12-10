@@ -18,6 +18,7 @@ A tool for generating statistics from the FSFE website's news and events content
     - [Usage](#usage)
         - [Options](#options)
     - [Contributing](#contributing)
+    - [External libraries and dependencies](#external-libraries-and-dependencies)
 
 
 ## Build
@@ -111,7 +112,7 @@ All issues, suggestions and upgrades are welcome. The moderation rules are the s
 
 ## External libraries and dependencies
 This tools uses the C standard library, thanks, [GNU](https://www.gnu.org/software/libc/). <br>
-Also, it uses the [REUSE](https://reuse.software/) tool to check for license compliance, our own tool, thanks to the developers of REUSE, and the FSFE for hosting it.<br>
+It also uses the REUSE tool to check license compliance. Many thanks to the REUSE developers and to the FSFE for developing the tool and hosting its service.<br>
 LibXML is also used, thanks to the [GNOME](https://www.gnome.org/) project for developing it and making it free as in freedom.<br>
 Muito obrigado, Vitor Lobo, for posting a guide to logging in C, which was very helpful to me. The guide can be found at [this link](https://dev.to/scovl/creating-a-robust-logging-system-in-c-2fg6).<br>
 This library also uses for reading the configuration file the Config file parser wroten by Greg Kennedy, a thousand thanks to him for making it and releasing it to public domain.<br>
