@@ -1,5 +1,5 @@
 /*
-   get_stats
+   get_stats - get_stats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 
@@ -25,13 +25,14 @@
 // #define DEBUG 42 // Enable debug mode
 
 #include <dirent.h>
-#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <linux/limits.h>
 
 #include "arguments.h"
+#include "config/cfg_parse.h"
+#include "config/series_set.h"
 #include "logging/logger.h"
 #include "processing/data_extraction.h"
 #include "reporting/report.h"
@@ -42,8 +43,6 @@
 /* ------------------------------------------------------------------ */
 /* CLI helpers                                                        */
 /* ------------------------------------------------------------------ */
-
-
 
 
 static int date_range_is_valid(const struct arguments *arguments)
@@ -74,45 +73,43 @@ static int date_range_is_valid(const struct arguments *arguments)
     return 1;
 }
 
-/**
- * Find "--group VALUE" in argv and return VALUE.
- * Returns NULL if not found.
+/*
+ * Load the series counted once per edition. A missing file only
+ * disables the grouping; a malformed one is an error, so wrong
+ * statistics are never printed silently.
+ * Returns 0 on success (*set may be NULL), -1 on error.
  */
-static const char *find_group_arg(int argc, char *argv[])
+static int load_grouped_series(const char *path, SERIES_SET **set)
 {
-    for (int i = 1; i < argc - 1; i++)
+    char message[PATH_MAX + 128];
+
+    switch (series_set_load(path, set))
     {
-        if (strcmp(argv[i], "--group") == 0)
-        {
-            return argv[i + 1];
-        }
+        case SERIES_SET_OK:
+            snprintf(message, sizeof message, "Loaded %zu grouped series from %s",
+                     series_set_size(*set), path);
+            log_message(INFO, "main", message);
+            return 0;
+
+        case SERIES_SET_MISSING:
+            snprintf(message, sizeof message,
+                     "Could not find %s, every event is counted individually", path);
+            log_message(WARNING, "main", message);
+            return 0;
+
+        case SERIES_SET_INVALID:
+            snprintf(message, sizeof message,
+                     "Invalid series file %s: expected a <serieset> XML document", path);
+            log_message(ERROR, "main", message);
+            fprintf(stderr, "Error: %s\n", message);
+            return -1;
+
+        case SERIES_SET_NO_MEMORY:
+        default:
+            log_message(ERROR, "main", "Out of memory while loading the series file");
+            fprintf(stderr, "Error: out of memory.\n");
+            return -1;
     }
-
-    return NULL;
-}
-
-/**
- * Remove "--group VALUE" from argv so that argp does not complain
- * about unknown options.  Returns the new argc.
- */
-static int strip_group_arg(int argc, char *argv[])
-{
-    for (int i = 1; i < argc - 1; i++)
-    {
-        if (strcmp(argv[i], "--group") == 0)
-        {
-            /* Shift everything after the two consumed slots */
-            int new_argc = argc - 2;
-            for (int j = i; j < new_argc; j++)
-            {
-                argv[j] = argv[j + 2];
-            }
-            argv[new_argc] = NULL;
-            return new_argc;
-        }
-    }
-
-    return argc;
 }
 
 /* ------------------------------------------------------------------ */
@@ -121,7 +118,7 @@ static int strip_group_arg(int argc, char *argv[])
 
 static int print_event_report(const EVENT_VECTOR *vector, const ReportConfig *config)
 {
-    const size_t count = event_vector_size(vector);
+    const size_t  count = event_vector_size(vector);
     const EVENT **items = malloc((count > 0 ? count : 1) * sizeof(*items));
 
     if (items == NULL)
@@ -145,8 +142,9 @@ static int print_event_report(const EVENT_VECTOR *vector, const ReportConfig *co
     }
 
     fprintf(stdout, "\n=== Event Report ===\n");
-    fprintf(stdout, "Total events scanned: %zu\n\n", count);
-    report_print(root);
+    report_print_total(root, REPORT_EVENTS);
+    fprintf(stdout, "\n");
+    report_print(root, REPORT_EVENTS);
     report_free(root);
     return 0;
 }
@@ -177,8 +175,9 @@ static int print_news_report(const NEWS_VECTOR *vector, const ReportConfig *conf
     }
 
     fprintf(stdout, "\n=== News Report ===\n");
-    fprintf(stdout, "Total news scanned: %zu\n\n", count);
-    report_print(root);
+    report_print_total(root, REPORT_NEWS);
+    fprintf(stdout, "\n");
+    report_print(root, REPORT_NEWS);
     report_free(root);
     return 0;
 }
@@ -189,29 +188,95 @@ static int print_news_report(const NEWS_VECTOR *vector, const ReportConfig *conf
 
 int main(int argc, char *argv[])
 {
-
-    /* ---- Parse standard arguments ---- */
-
-    ReportConfig reporting_config = {0};
-
-    struct arguments arguments = {
-        .directory    = NULL,
-        .begin_year   = 2001,
-        .end_year     = 2026,
-        .end_month    = 12,
-        .end_day      = 30,
-        .scan_events  = 0,
-        .scan_news    = 0,
-        .verbose      = 0,
-        .reporting_config = &reporting_config,
-    };
-
     init_logging("data.log");
-    set_log_level(DEBUG);
+    set_log_level(INFO);
     enable_module("main");
     enable_module("extraction");
     enable_module("parser");
     enable_module("report");
+
+    ReportConfig reporting_config = {0};
+    struct cfg_struct *config      = cfg_init();
+    int                begin_year  = 0;
+    int                begin_month = 0;
+    int                begin_day   = 0;
+    int                end_year    = 0;
+    int                end_month   = 0;
+    int                end_day     = 0;
+
+    if (cfg_load(config, "config.ini") != 0)
+    {
+        log_message(WARNING, "main", "Could not load config.ini, using default values");
+        cfg_free(config);
+    }
+    else
+    {
+        log_message(INFO, "main", "Loaded config.ini successfully");
+
+        const char *read_value = NULL;
+        read_value       = (char *) cfg_get(config, "START_YEAR");
+        if (read_value != NULL)
+        {
+            begin_year = atoi(read_value);
+        }
+
+        read_value = (char *) cfg_get(config, "START_MONTH");
+        if (read_value != NULL)
+        {
+            begin_month = atoi(read_value);
+        }
+
+        read_value = (char *) cfg_get(config, "START_DAY");
+        if (read_value != NULL)
+        {
+            begin_day = atoi(read_value);
+        }
+
+        read_value = (char *) cfg_get(config, "END_YEAR");
+        if (read_value != NULL)
+        {
+            end_year = atoi(read_value);
+        }
+
+        read_value = (char *) cfg_get(config, "END_MONTH");
+        if (read_value != NULL)
+        {
+            end_month = atoi(read_value);
+        }
+
+        read_value = (char *) cfg_get(config, "END_DAY");
+        if (read_value != NULL)
+        {
+            end_day = atoi(read_value);
+        }
+
+        read_value = cfg_get(config, "NEWS_TAGS");
+        if (read_value != NULL &&
+            report_config_set_news_tags(&reporting_config, read_value) != 0)
+        {
+            log_message(ERROR, "main", "Could not parse NEWS_TAGS from config.ini");
+            cfg_free(config);
+            report_config_free(&reporting_config);
+            return EXIT_FAILURE;
+        }
+        cfg_free(config);
+    }
+    /* ---- Parse standard arguments ---- */
+
+    struct arguments arguments = {
+        .directory = NULL,
+        .begin_year = begin_year!=0 ? begin_year : 2026,
+        .begin_month = begin_month!=0 ? begin_month : 1,
+        .begin_day = begin_day!=0 ? begin_day : 1,
+        .end_year = end_year!=0 ? end_year : 2026,
+        .end_month = end_month!=0 ? end_month : 12,
+        .end_day = end_day!=0 ? end_day : 31,
+        .scan_events = 0,
+        .scan_news = 0,
+        .verbose = 0,
+        .series_file = SERIES_SET_DEFAULT_PATH,
+        .reporting_config = &reporting_config,
+    };
 
 
     parse_arguments(argc, argv, &arguments);
@@ -219,14 +284,26 @@ int main(int argc, char *argv[])
     if (arguments.directory == NULL)
     {
         log_message(ERROR, "main", "A directory is required");
+        report_config_free(arguments.reporting_config);
         return EXIT_FAILURE;
     }
 
     if (!date_range_is_valid(&arguments))
     {
         log_message(ERROR, "main", "End date must not be before begin date");
+        report_config_free(arguments.reporting_config);
         return EXIT_FAILURE;
     }
+
+    SERIES_SET *grouped_series = NULL;
+
+    if (load_grouped_series(arguments.series_file, &grouped_series) != 0)
+    {
+        report_config_free(arguments.reporting_config);
+        return EXIT_FAILURE;
+    }
+
+    reporting_config.grouped_series = grouped_series;
 
     //--
 
@@ -261,6 +338,7 @@ int main(int argc, char *argv[])
     {
         log_message(ERROR, "main", "Failed to allocate memory for DataArchive");
         report_config_free(arguments.reporting_config);
+        series_set_destroy(grouped_series);
         return EXIT_FAILURE;
     }
 
@@ -283,20 +361,29 @@ int main(int argc, char *argv[])
 
             const int n = snprintf(buf, sizeof buf, "%s%s%d", arguments.directory, subdirs[type], year);
 
-
-
-#ifdef DEBUG
-            fprintf(stdout, "[DEBUG] Scanning directory: %s\n", buf);
-#endif
+            char *message = (char *)malloc(strnlen(buf, sizeof buf) + 50);
+            if (message == NULL)
+            {
+                log_message(ERROR, "main", "Failed to allocate memory for message");
+                event_vector_destroy(archive->event_vector);
+                news_vector_destroy(archive->news_vector);
+                free(archive);
+                report_config_free(arguments.reporting_config);
+                series_set_destroy(grouped_series);
+                return EXIT_FAILURE;
+            }
+            snprintf(message, strnlen(buf, sizeof buf) + 50, "Scanning directory: %s", buf);
+            log_message(DEBUG, "main", message);
+            free(message);
 
             if (n < 0 || (size_t) n >= sizeof buf)
             {
-
                 log_message(ERROR, "main", "Directory path is too long");
                 event_vector_destroy(archive->event_vector);
                 news_vector_destroy(archive->news_vector);
                 free(archive);
                 report_config_free(arguments.reporting_config);
+                series_set_destroy(grouped_series);
                 return EXIT_FAILURE;
             }
 
@@ -308,7 +395,7 @@ int main(int argc, char *argv[])
             }
 
 
-//--
+            //--
 
             if (analyze_dir(archive, buf,
                             type,
@@ -323,11 +410,12 @@ int main(int argc, char *argv[])
                                 .day = arguments.end_day
                             }) == -1)
             {
-                fprintf(stderr, "CRITICAL: Could not analyze the directory\n");
+                log_message(ERROR,"main", "CRITICAL: Could not analyze the directory\n");
                 event_vector_destroy(archive->event_vector);
                 news_vector_destroy(archive->news_vector);
                 free(archive);
                 report_config_free(arguments.reporting_config);
+                series_set_destroy(grouped_series);
                 return EXIT_FAILURE;
             }
         }
@@ -354,6 +442,7 @@ int main(int argc, char *argv[])
     news_vector_destroy(archive->news_vector);
     free(archive);
     report_config_free(arguments.reporting_config);
+    series_set_destroy(grouped_series);
 
     return status;
 }

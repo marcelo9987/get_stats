@@ -1,5 +1,5 @@
 /*
-   get_stats
+   arguments.c - Command line arguments parsing for getStats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 
@@ -28,23 +28,27 @@
 #include <argp.h>
 #include <stdlib.h>
 
-const char *argp_program_version = "getStats 0.9.0";
+const char *argp_program_version = "getStats 1.0.0";
 const char *argp_program_bug_address = "<marcelo.fm@fsfe.org>";
 
 static char doc[] = "getStats -- A program for getting pages stats built for the FSFE website.";
 
-static char args_docs[] = "";
+// static char *args_docs = NULL; // not needed anymore since we are not using positional arguments
 
 static struct argp_option options[] =
 {
-    {.name = "help",        .key = 'h', .arg = 0,               .flags = 0, .doc = "Show this help message"},
+    // {.name = "help",        .key = 'h', .arg = 0,               .flags = 0, .doc = "Show this help message"},
     {.name = "scan-news",   .key = 'N', .arg = 0,               .flags = 0, .doc = "Scan news files"},
     {.name = "scan-events", .key = 'E', .arg = 0,               .flags = 0, .doc = "Scan events files"},
-    {.name = "group",       .key = 'g', .arg = "DIM[,DIM...]",  .flags = 0, .doc="Comma-separated list of dimensions to group by"},
+    {.name = "group",       .key = 'g', .arg = "DIM[,DIM...]",  .flags = 0, .doc = "Comma-separated list of dimensions to group by"},
     {.name = "verbose",     .key = 'v', .arg = 0,               .flags = 0, .doc = "Display more detailed information on output"},
     {.name = "directory",   .key = 'd', .arg = "DIR",           .flags = 0, .doc = "Where is the folder located"},
-    {.name = "begin",       .key = 'b', .arg = "BEGIN",         .flags = 0, .doc = "Year-Month starting to count"},
-    {.name = "end",         .key = 'e', .arg = "END",           .flags = 0, .doc = "Year-Month ending to count"},
+    {.name = "begin",       .key = 'b', .arg = "BEGIN",         .flags = 0, .doc = "Year-Month-Day starting to count"},
+    {.name = "end",         .key = 'e', .arg = "END",           .flags = 0, .doc = "Year-Month-Day ending to count"},
+    {.name = "series-file", .key = 's', .arg = "FILE",          .flags = 0, .doc = "Series counted once per edition (default: ./groups.xml)"},
+    /*
+    {.name="usage",         .key='u',   .arg=0,                 .flags = 0, .doc="Display usage information"},
+    */
     {0}
 };
 
@@ -91,6 +95,8 @@ static int parse_date(const char *arg, int *year, int *month, int *day)
 
 static error_t parse_options(const int key, char *arg,  struct argp_state *state)
 {
+    static bool groups_set = false;
+
     struct arguments *arguments = state->input;
 
     switch (key)
@@ -114,10 +120,15 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
                 argp_usage(state);
                 return -1;
             }
+            groups_set = true;
             break;
 
         case 'd':
             arguments->directory = arg;
+            break;
+
+        case 's':
+            arguments->series_file = arg;
             break;
 
         case 'h':
@@ -148,11 +159,15 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
             }
          break;
 
+        // case 'u':
+        //     argp_state_help(state, stdout, ARGP_HELP_STD_HELP);
+        //     break;
 
         case ARGP_KEY_END:
-            if (state->arg_num > 0)
+            if (state->arg_num > 0 || groups_set==false)
             {
-                argp_usage(state);
+                //display help message if there are any extra arguments or if the group option was not set
+                argp_state_help(state, stdout, ARGP_HELP_STD_HELP);
             }
             if (!arguments->scan_events && !arguments->scan_news)
             {
@@ -186,9 +201,9 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
 
 void parse_arguments(const int argc, char **argv, struct arguments *arguments)
 {
-    static struct argp argp = {.options = options, .parser = parse_options,.args_doc = args_docs,.doc = doc};
+    static struct argp argp = {.options = options, .parser = parse_options,.args_doc = NULL,.doc = doc};
 
-    argp_parse(&argp, argc, argv, 0, 0, arguments);
+    argp_parse(&argp, argc, argv, 0/*OPTION_NO_USAGE*/, 0, arguments);
     if (arguments->scan_events == 0 && arguments->scan_news == 0)
     {
         arguments->scan_events = 1;

@@ -1,4 +1,12 @@
 /*
+    dataArchive.h - Data archive structure for getStats
+     Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
+     contact@fsfe.org, marcelo.fm@fsfe.org
+
+     SPDX-License-Identifier: GPL-3.0-or-later
+     SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
+
+
      This program is free software: you can redistribute it and/or modify
      it under the terms of the GNU General Public License as published by
      the Free Software Foundation, either version 3 of the License, or

@@ -1,4 +1,9 @@
 /*
+    data_extraction.h - Data extraction from XML files for getStats
+     Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
+     contact@fsfe.org, marcelo.fm@fsfe.org
+
+     SPDX-License-Identifier: GPL-3.0-or-later
      SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
 
 
@@ -20,7 +25,7 @@
 
 #include "contentType.h"
 #include "date.h"
-#include "languages.h"
+#include "../util/languages.h"
 #include "types/complex/dataArchive.h"
 
 

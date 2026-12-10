@@ -1,5 +1,5 @@
 /*
-   get_stats
+   EventVector.h - Event vector structure for getStats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 

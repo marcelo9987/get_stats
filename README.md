@@ -7,8 +7,7 @@
 [![standard-readme compliant](https://img.shields.io/badge/readme%20style-standard-brightgreen.svg?style=flat-square)](https://github.com/RichardLitt/standard-readme)
 [![REUSE status](https://api.reuse.software/badge/git.fsfe.org/marcelo.fm/get_stats/)](https://api.reuse.software/info/git.fsfe.org/marcelo.fm/get_stats/)
 
-A tool for generating statistics by language and date of the articles and news published between two dates.
-
+A tool for generating statistics from the FSFE website's news and events content.
 
 
 ## Table of Contents
@@ -23,9 +22,20 @@ A tool for generating statistics by language and date of the articles and news p
 
 ## Build
 
-In order to build the tool, you need to install gcc and run:
+In order to build the tool, you need to install gcc, cmake and libxml2 running:
+
+debian and derivatives:
 ```sh
-gcc main.c  languages.h arguments.h languages.c arguments.c statistics.h statistics.c contentType.h -o get_stats
+sudo apt install gcc cmake libxml2-dev
+```
+arch:
+```sh
+sudo pacman -Sy gcc cmake libxml2
+```
+then run:
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target get_stats
 ```
 
 ## Usage
@@ -54,14 +64,57 @@ Dimensions that a content type does not have are skipped for it, so `-g year,ser
 groups events by year/series/tag and news by year/tag/author. Translations of the same news item
 or event are counted once.
 
+`config.ini` may optionally define `NEWS_TAGS` as a comma-separated allowlist, for example:
+
+```ini
+NEWS_TAGS=newsletter,community,podcast,press_release,news
+```
+
+When `NEWS_TAGS` is set and the report groups news by `tag`, those tags keep their names and all
+other news tags are grouped as `other tags`. If the setting is omitted or empty, all news tags are
+shown individually.
+
+Note that if, for example, you use `-g year,series`, year/series will be printed, but
+`-g series,year` will print series/year. The order of the dimensions matters and allows for more specific grouping.
+
+-s, --series-file FILE: series whose events are counted once per edition (default: `groups.xml` in the
+working directory). See the example `groups.xml`:
+
+```xml
+<serieset>
+    <series>sfscon</series>
+</serieset>
+```
+
+Names are written without the year and compared case-insensitively, so `sfscon` groups the
+sessions of `sfscon-2025` and `sfscon-2026` as one event per edition, showing how many sessions it had:
+
+```text
+2026: 14 events (46 sessions)
+    bonn-meeting-2026: 12 events
+    sfscon-2026: 1 event (34 sessions)
+```
+
+Series not in the file are counted event by event. If the file does not exist, every event is
+counted individually; if it is not a valid `<serieset>` XML document, the program stops with an error.
+
 -v: Display more debug information
 
 -h: Access the help menu
 
--v: Check the program version
+-V: Check the program version
 
-The utility NEEDS the -d flag to function.
+The tool NEEDS the -g and -d flags to function and will refuse to run if not provided.
 
 ## Contributing
-All issues, suggestions and upgrades are welcome ;)
+All issues, suggestions and upgrades are welcome. The moderation rules are the same as FSFE's [code of conduct](https://fsfe.org/about/codeofconduct).
 
+## External libraries and dependencies
+This tools uses the C standard library, thanks, [GNU](https://www.gnu.org/software/libc/). <br>
+Also, it uses the [REUSE](https://reuse.software/) tool to check for license compliance, our own tool, thanks to the developers of REUSE, and the FSFE for hosting it.<br>
+LibXML is also used, thanks to the [GNOME](https://www.gnome.org/) project for developing it and making it free as in freedom.<br>
+Muito obrigado, Vitor Lobo, for posting a guide to logging in C, which was very helpful to me. The guide can be found at [this link](https://dev.to/scovl/creating-a-robust-logging-system-in-c-2fg6).<br>
+This library also uses for reading the configuration file the Config file parser wroten by Greg Kennedy, a thousand thanks to him for making it and releasing it to public domain.<br>
+Lastly, this library uses the [CUnit](http://cunit.sourceforge.net/) library for unit testing, thanks to the developers of CUnit for making it and releasing it to public domain.<br>
+Valgrind has been used to check for memory leaks and errors, thanks to the [Valgrind developers](https://valgrind.org/info/developers.html) for developing it and making it free software. 
+Without Valgrind, developing software in C would be way more difficult.<br>

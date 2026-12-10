@@ -1,5 +1,5 @@
 /*
-
+    data_extraction.c - Data extraction from XML files for getStats
      SPDX-License-Identifier: GPL-3.0-or-later
      SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
 
@@ -25,15 +25,13 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "languages.h"
+#include "../util/languages.h"
 #include "parser.h"
 #include "libxml2/libxml/parser.h"
 #include "logging/logger.h"
 #include "types/basic/event.h"
 #include "types/complex/dataArchive.h"
 #include "types/complex/vectors/eventVector.h"
-
-// #undef DEBUG
 
 
 static date date_from_filename(const char *filename, const enum_content_type type)

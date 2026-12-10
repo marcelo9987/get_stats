@@ -1,5 +1,5 @@
 /*
-   get_stats
+   event.h - Basic event structure for getStats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 
@@ -28,7 +28,7 @@
 #include <stdio.h>
 
 #include "date.h"
-#include "languages.h"
+#include "../../util/languages.h"
 
 #define ERR_UNSET_FIELD
 

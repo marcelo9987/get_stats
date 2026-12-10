@@ -1,8 +1,8 @@
 /*
-    logger.c
+    logger.c - get_stats
      Copyright (C) 2026  Marcelo Fort Muñoz
 
-     SPDX-License-Identifier: GPL-3.0-or-later
+     SPDX-License-Identifier: AGPL-3.0-or-later
      SPDX-FileCopyrightText: 2026 Marcelo F.M.
 
 
@@ -54,7 +54,7 @@ void init_logging(const char *filename)
             log_file = stderr;
             return;
         }
-        log_file = fopen(filename, "a");
+        log_file = fopen(filename, "w");
         if (!log_file)
         {
             fprintf(stderr, "Failed to open log file: %s\n", filename);

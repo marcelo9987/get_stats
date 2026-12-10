@@ -1,5 +1,5 @@
 /*
-   get_stats
+   languages.h - Language utilities for get_stats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 

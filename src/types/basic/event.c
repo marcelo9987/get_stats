@@ -1,5 +1,5 @@
 /*
-   get_stats
+   event.c - get_stats
      Copyright (C) 2026  FSFE, Marcelo Fort Muñoz
      contact@fsfe.org, marcelo.fm@fsfe.org
 
@@ -28,7 +28,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "languages.h"
+#include "../../util/languages.h"
 #include "logging/logger.h"
 
 //--
