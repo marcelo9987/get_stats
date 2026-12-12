@@ -685,20 +685,76 @@ static void test_news_report_follows_the_stories(const char *binary, const char 
     free(output);
 }
 
-static void test_missing_directory_fails(const char *binary, const char *root)
+/* Runs the 2026 event report by year from cwd; DIRECTORY NULL leaves -d out. */
+static char *run_with_directory(const char *binary, const char *cwd,
+                                const char *directory, int *exit_code)
 {
-    int exit_code = -1;
     char *argv[] = {
         (char *) binary,
+        "-b",
+        "2026-01-01",
+        "-e",
+        "2026-12-31",
         "-E",
         "-g",
         "year",
+        directory != NULL ? "-d" : NULL,
+        (char *) directory,
         NULL,
     };
-    char *output = run_tool(argv, root, &exit_code);
 
-    CHECK(exit_code != 0);
-    free(output);
+    return run_tool(argv, cwd, exit_code);
+}
+
+static void test_directory_defaults_to_working_directory(const char *binary, const char *root)
+{
+    int exit_code = -1;
+    char *output = run_with_directory(binary, root, NULL, &exit_code);
+
+    CHECK(output != NULL);
+    CHECK(exit_code == 0);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Total events: 2\n") != NULL);
+        free(output);
+    }
+}
+
+static void test_directory_without_trailing_slash(const char *binary, const char *root)
+{
+    char cwd[512];
+    int exit_code = -1;
+    char *output;
+
+    /* Run from a folder without fsfe.org/ so only -d can find the site */
+    snprintf(cwd, sizeof cwd, "%s/fsfe.org", root);
+    output = run_with_directory(binary, cwd, root, &exit_code);
+
+    CHECK(output != NULL);
+    CHECK(exit_code == 0);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Total events: 2\n") != NULL);
+        free(output);
+    }
+}
+
+static void test_directory_without_website_fails(const char *binary, const char *root)
+{
+    char directory[512];
+    int exit_code = -1;
+    char *output;
+
+    /* fsfe.org itself has no fsfe.org folder inside */
+    snprintf(directory, sizeof directory, "%s/fsfe.org", root);
+    output = run_with_directory(binary, root, directory, &exit_code);
+
+    CHECK(exit_code != 0 && exit_code != 126 && exit_code != 127);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Event Report") == NULL);
+        free(output);
+    }
 }
 
 int main(int argc, char **argv)
@@ -718,7 +774,10 @@ int main(int argc, char **argv)
     test_events_with_missing_fields_are_grouped(argv[1], root);
     test_news_scan_does_not_inflate_events(argv[1], root);
     test_news_report_follows_the_stories(argv[1], root);
-    test_missing_directory_fails(argv[1], root);
+    test_directory_defaults_to_working_directory(argv[1], root);
+    test_directory_without_trailing_slash(argv[1], root);
+    test_directory_without_website_fails(argv[1], root);
+    test_default_range_is_1985_to_end_of_next_year(argv[1]);
     remove_tree(root);
 
     CHECK(mkdtemp(grouped_root) != NULL);

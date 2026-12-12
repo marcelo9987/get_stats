@@ -158,6 +158,48 @@ static int string_casecmp(const char *a, const char *b)
  * Configuration
  * -------------------------------------------------- */
 
+const char *report_dimension_name(
+    size_t          index,
+    GroupDimension *dimension
+)
+{
+    if (index >= DIMENSION_COUNT)
+    {
+        return NULL;
+    }
+
+    if (dimension != NULL)
+    {
+        *dimension = available_dimensions[index].dimension;
+    }
+
+    return available_dimensions[index].name;
+}
+
+int report_dimension_supported(
+    GroupDimension dimension,
+    ReportKind     kind
+)
+{
+    switch (dimension)
+    {
+        case GROUP_YEAR:
+        case GROUP_TAG:
+        case GROUP_LANGUAGE:
+            return 1;
+
+        case GROUP_SERIES:
+        case GROUP_COUNTRY:
+        case GROUP_CITY:
+            return kind == REPORT_EVENTS;
+
+        case GROUP_AUTHOR:
+            return kind == REPORT_NEWS;
+    }
+
+    return 0;
+}
+
 static int dimension_from_string(
     const char *    name,
     GroupDimension *dimension
@@ -383,23 +425,10 @@ static int item_has_dimension(
     GroupDimension    dimension
 )
 {
-    switch (dimension)
-    {
-        case GROUP_YEAR:
-        case GROUP_TAG:
-        case GROUP_LANGUAGE:
-            return 1;
-
-        case GROUP_SERIES:
-        case GROUP_COUNTRY:
-        case GROUP_CITY:
-            return item->kind == ITEM_EVENT;
-
-        case GROUP_AUTHOR:
-            return item->kind == ITEM_NEWS;
-    }
-
-    return 0;
+    return report_dimension_supported(
+        dimension,
+        item->kind == ITEM_EVENT ? REPORT_EVENTS : REPORT_NEWS
+    );
 }
 
 static size_t item_tag_count(const ReportItem *item)

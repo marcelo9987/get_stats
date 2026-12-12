@@ -28,6 +28,8 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
+#include <sys/stat.h>
 #include <linux/limits.h>
 
 #include "arguments.h"
@@ -44,6 +46,51 @@
 /* CLI helpers                                                        */
 /* ------------------------------------------------------------------ */
 
+
+/* Folder holding fsfe.org/ when -d is not given: the working directory */
+#define DEFAULT_DIRECTORY "."
+
+/* First year scanned when neither config.ini nor -b sets one */
+#define DEFAULT_BEGIN_YEAR 1985
+
+/**
+ * Year after the current one, so the default range ends on December 31st
+ * of next year and includes events already announced for it. Uses the
+ * POSIX clock (time) and the thread-safe localtime_r.
+ * @return The year, or 0 if the current date cannot be read.
+ */
+static int default_end_year(void)
+{
+    const time_t now = time(NULL);
+    struct tm    local;
+
+    if (now == (time_t) -1 || localtime_r(&now, &local) == NULL)
+    {
+        return 0;
+    }
+
+    return local.tm_year + 1900 + 1;
+}
+
+/* "/" when DIRECTORY needs one before a sub path is appended, else "". */
+static const char *path_separator(const char *directory)
+{
+    const size_t length = strlen(directory);
+
+    return length > 0 && directory[length - 1] == '/' ? "" : "/";
+}
+
+/* Whether DIRECTORY contains the fsfe.org folder of the website. */
+static int has_website_folder(const char *directory)
+{
+    char        path[PATH_MAX];
+    struct stat info;
+    const int   n = snprintf(path, sizeof path, "%s%sfsfe.org",
+                             directory, path_separator(directory));
+
+    return n >= 0 && (size_t) n < sizeof path &&
+           stat(path, &info) == 0 && S_ISDIR(info.st_mode);
+}
 
 static int date_range_is_valid(const struct arguments *arguments)
 {
@@ -263,12 +310,24 @@ int main(int argc, char *argv[])
     }
     /* ---- Parse standard arguments ---- */
 
+    if (end_year == 0)
+    {
+        end_year = default_end_year();
+        if (end_year == 0)
+        {
+            log_message(ERROR, "main", "Could not read the current date, pass an end date with -e");
+            fprintf(stderr, "Error: could not read the current date, pass an end date with -e.\n");
+            report_config_free(&reporting_config);
+            return EXIT_FAILURE;
+        }
+    }
+
     struct arguments arguments = {
-        .directory = NULL,
-        .begin_year = begin_year!=0 ? begin_year : 2026,
+        .directory = DEFAULT_DIRECTORY,
+        .begin_year = begin_year!=0 ? begin_year : DEFAULT_BEGIN_YEAR,
         .begin_month = begin_month!=0 ? begin_month : 1,
         .begin_day = begin_day!=0 ? begin_day : 1,
-        .end_year = end_year!=0 ? end_year : 2026,
+        .end_year = end_year,
         .end_month = end_month!=0 ? end_month : 12,
         .end_day = end_day!=0 ? end_day : 31,
         .scan_events = 0,
@@ -281,11 +340,22 @@ int main(int argc, char *argv[])
 
     parse_arguments(argc, argv, &arguments);
 
-    if (arguments.directory == NULL)
+    /* Without this check, a wrong -d (or running from the wrong folder
+     * with the default) would silently print empty reports. */
+    if (!has_website_folder(arguments.directory))
     {
-        log_message(ERROR, "main", "A directory is required");
+        log_message(ERROR, "main", "No fsfe.org folder in the requested directory");
+        fprintf(stderr,
+                "Error: no fsfe.org folder in '%s'. Run from the fsfe-website "
+                "checkout or pass it with -d.\n",
+                arguments.directory);
         report_config_free(arguments.reporting_config);
         return EXIT_FAILURE;
+    }
+    else
+    {
+        fprintf(stdout, "Found fsfe.org folder in '%s'.\n", arguments.directory);
+        log_message(INFO, "main", "Found fsfe.org folder in the requested directory");
     }
 
     if (!date_range_is_valid(&arguments))
@@ -312,21 +382,6 @@ int main(int argc, char *argv[])
     {
         arguments.scan_events = 1;
     }
-
-    /* ---- Parse the grouping configuration ---- */
-
-    // ReportConfig config = {0};
-    //
-    // if (report_config_parse(&config, group_copy) != 0)
-    // {
-    //     fprintf(stderr, "Error: invalid grouping configuration '%s'.\n",
-    //             group_copy);
-    //     print_report_usage(argv[0]);
-    //     free(group_copy);
-    //     return EXIT_FAILURE;
-    // }
-    //
-    // free(group_copy);
 
     /* ---- Scan the data directory ---- */
 
@@ -359,7 +414,8 @@ int main(int argc, char *argv[])
                 continue;
             }
 
-            const int n = snprintf(buf, sizeof buf, "%s%s%d", arguments.directory, subdirs[type], year);
+            const int n = snprintf(buf, sizeof buf, "%s%s%s%d", arguments.directory,
+                                   path_separator(arguments.directory), subdirs[type], year);
 
             char *message = (char *)malloc(strnlen(buf, sizeof buf) + 50);
             if (message == NULL)

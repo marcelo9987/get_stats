@@ -26,6 +26,7 @@
 #include "src/arguments.h"
 
 #include <argp.h>
+#include <stdio.h>
 #include <stdlib.h>
 
 const char *argp_program_version = "getStats 1.0.0";
@@ -35,22 +36,91 @@ static char doc[] = "getStats -- A program for getting pages stats built for the
 
 // static char *args_docs = NULL; // not needed anymore since we are not using positional arguments
 
+/*
+ * --help lists the options in this order: argp sorts options alphabetically
+ * within a group, so each one gets its own group, numbered in order.
+ * Give a new option the next number where it should appear.
+ */
 static struct argp_option options[] =
 {
     // {.name = "help",        .key = 'h', .arg = 0,               .flags = 0, .doc = "Show this help message"},
-    {.name = "scan-news",   .key = 'N', .arg = 0,               .flags = 0, .doc = "Scan news files"},
-    {.name = "scan-events", .key = 'E', .arg = 0,               .flags = 0, .doc = "Scan events files"},
-    {.name = "group",       .key = 'g', .arg = "DIM[,DIM...]",  .flags = 0, .doc = "Comma-separated list of dimensions to group by"},
-    {.name = "verbose",     .key = 'v', .arg = 0,               .flags = 0, .doc = "Display more detailed information on output"},
-    {.name = "directory",   .key = 'd', .arg = "DIR",           .flags = 0, .doc = "Where is the folder located"},
-    {.name = "begin",       .key = 'b', .arg = "BEGIN",         .flags = 0, .doc = "Year-Month-Day starting to count"},
-    {.name = "end",         .key = 'e', .arg = "END",           .flags = 0, .doc = "Year-Month-Day ending to count"},
-    {.name = "series-file", .key = 's', .arg = "FILE",          .flags = 0, .doc = "Series counted once per edition (default: ./groups.xml)"},
+    {.name = "scan-news",   .key = 'N', .arg = 0,               .flags = 0, .group = 1,  .doc = "Scan news files"},
+    {.name = "scan-events", .key = 'E', .arg = 0,               .flags = 0, .group = 1,  .doc = "Scan events files"},
+    {.name = "group",       .key = 'g', .arg = "DIM[,DIM...]",  .flags = 0, .group = 3,  .doc = "Comma-separated list of dimensions to group by (see DIMENSIONS below)"},
+    {.name = "verbose",     .key = 'v', .arg = 0,               .flags = 0, .group = 4,  .doc = "Display more detailed information on output"},
+    {.name = "directory",   .key = 'd', .arg = "DIR",           .flags = 0, .group = 5,  .doc = "Where is the folder located (default: .)"},
+    {.name = "begin",       .key = 'b', .arg = "BEGIN",         .flags = 0, .group = 2,  .doc = "Year-Month-Day starting to count (default: 1985-01-01)"},
+    {.name = "end",         .key = 'e', .arg = "END",           .flags = 0, .group = 2,  .doc = "Year-Month-Day ending to count (default: December 31st of next year)"},
+    {.name = "series-file", .key = 's', .arg = "FILE",          .flags = 0, .group = 6,  .doc = "Series counted once per edition (default: ./groups.xml)"},
     /*
     {.name="usage",         .key='u',   .arg=0,                 .flags = 0, .doc="Display usage information"},
     */
     {0}
 };
+
+/**
+ * argp help filter: appends the list of grouping dimensions after the
+ * options. The list comes from the reporting module, so it always matches
+ * what --group accepts.
+ * @param key Which part of the help is being printed.
+ * @param text The text argp would print for that part.
+ * @param input Unused.
+ * @return TEXT unchanged, or a newly allocated string argp frees.
+ */
+static char *help_filter(const int key, const char *text, void *input)
+{
+    (void) input;
+
+    if (key != ARGP_KEY_HELP_POST_DOC)
+    {
+        return (char *) text;
+    }
+
+    char *buffer = NULL;
+    size_t size = 0;
+    FILE *out = open_memstream(&buffer, &size);
+
+    if (out == NULL)
+    {
+        return (char *) text;
+    }
+
+    if (text != NULL)
+    {
+        fprintf(out, "%s\n\n", text);
+    }
+
+    fputs("DIMENSIONS (for -g/--group, applied in the given order):\n", out);
+
+    const char *name;
+    GroupDimension dimension;
+
+    for (size_t i = 0; (name = report_dimension_name(i, &dimension)) != NULL; i++)
+    {
+        const int events = report_dimension_supported(dimension, REPORT_EVENTS);
+        const int news = report_dimension_supported(dimension, REPORT_NEWS);
+
+        fprintf(out, "  %-10s %s%s%s\n",
+                name,
+                events ? "events" : "",
+                events && news ? ", " : "",
+                news ? "news" : "");
+    }
+
+    fputs("A dimension a content type does not have is skipped for it, e.g.\n"
+          "'-g year,series,author' groups events by year/series and news by "
+          "year/author.\n"
+          "Items missing a value are grouped as 'no <dimension>' (e.g. 'no series'), "
+          "or 'untagged' for tags.", out);
+
+    if (fclose(out) != 0)
+    {
+        free(buffer);
+        return (char *) text;
+    }
+
+    return buffer;
+}
 
 /**
  *
@@ -201,7 +271,8 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
 
 void parse_arguments(const int argc, char **argv, struct arguments *arguments)
 {
-    static struct argp argp = {.options = options, .parser = parse_options,.args_doc = NULL,.doc = doc};
+    static struct argp argp = {.options = options, .parser = parse_options,.args_doc = NULL,.doc = doc,
+                               .help_filter = help_filter};
 
     argp_parse(&argp, argc, argv, 0/*OPTION_NO_USAGE*/, 0, arguments);
     if (arguments->scan_events == 0 && arguments->scan_news == 0)

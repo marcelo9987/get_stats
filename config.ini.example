@@ -4,6 +4,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
 
+# Date range scanned. Leave a value out to use the program default:
+# 1985-01-01 to December 31st of next year. -b/-e override these.
 START_YEAR=2026
 START_MONTH=1
 START_DAY=1
