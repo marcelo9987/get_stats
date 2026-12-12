@@ -104,7 +104,12 @@ static void remove_tree(const char *path)
     }
 }
 
-static char *run_tool(char *const argv[], const char *cwd, int *exit_code)
+/*
+ * Runs the tool in CWD and returns what it printed. With MERGE_STDERR the
+ * result holds stderr too, so a check passes wherever the tool prints.
+ */
+static char *run_tool_output(char *const argv[], const char *cwd, int *exit_code,
+                             const int merge_stderr)
 {
     int pipe_fds[2];
     pid_t pid;
@@ -135,6 +140,10 @@ static char *run_tool(char *const argv[], const char *cwd, int *exit_code)
             _exit(126);
         }
         if (dup2(pipe_fds[1], STDOUT_FILENO) < 0)
+        {
+            _exit(126);
+        }
+        if (merge_stderr && dup2(pipe_fds[1], STDERR_FILENO) < 0)
         {
             _exit(126);
         }
@@ -189,6 +198,16 @@ static char *run_tool(char *const argv[], const char *cwd, int *exit_code)
     }
 
     return output;
+}
+
+static char *run_tool(char *const argv[], const char *cwd, int *exit_code)
+{
+    return run_tool_output(argv, cwd, exit_code, 0);
+}
+
+static char *run_tool_with_stderr(char *const argv[], const char *cwd, int *exit_code)
+{
+    return run_tool_output(argv, cwd, exit_code, 1);
 }
 
 static int build_site(const char *root)
@@ -792,6 +811,145 @@ static void test_missing_group_option_fails(const char *binary, const char *root
     }
 }
 
+static const char *VALID_NEWS =
+    "<?xml version=\"1.0\"?>\n"
+    "<html><author id=\"Ana\"/><tags><tag key=\"newsletter\"/></tags></html>\n";
+
+static const char *OLD_FORMAT_NEWS =
+    "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+    "<newsset><version>1</version>\n"
+    "<news date=\"2026-04-02\"><title>Old format</title><body><p>Text</p></body></news>\n"
+    "</newsset>\n";
+
+/*
+ * 2026: 1 valid event and 1 valid news item per format, plus files that
+ * are skipped on purpose (a standalone page, a PDF). With PROBLEMS, also
+ * content files that cannot be used: 2 malformed events, 1 malformed
+ * news item and 1 event whose name has a mistyped date.
+ */
+static int build_skip_site(const char *root, const int problems)
+{
+    const char *directories[] = {"fsfe.org", "fsfe.org/events", "fsfe.org/events/2026",
+                                 "fsfe.org/news", "fsfe.org/news/2026"};
+    const struct
+    {
+        const char *name;
+        const char *contents;
+        int         problem;
+    } files[] = {
+        {"events/2026/event-20260315-llw.en.xml", LLW_EVENT, 0},
+        {"events/2026/picnic.en.xhtml", "<?xml version=\"1.0\"?>\n<html/>\n", 0},
+        {"events/2026/flyer.pdf", "%PDF-1.4\n", 0},
+        {"events/2026/event-20260316-root.en.xml", "<?xml version=\"1.0\"?>\n<wrongroot/>\n", 1},
+        {"events/2026/event-20260317-text.en.xml", "this is not xml\n", 1},
+        {"events/2026/event-2026030-typo.en.xml", SUMMIT_EVENT, 1},
+        {"news/2026/news-20260401-current.en.xhtml", VALID_NEWS, 0},
+        {"news/2026/news-20260402-old.en.xml", OLD_FORMAT_NEWS, 0},
+        {"news/2026/news-20260403-root.en.xhtml", "<?xml version=\"1.0\"?>\n<htm/>\n", 1},
+    };
+    char path[512];
+
+    for (size_t i = 0; i < sizeof directories / sizeof directories[0]; i++)
+    {
+        snprintf(path, sizeof path, "%s/%s", root, directories[i]);
+        if (!make_directory(path))
+        {
+            return 0;
+        }
+    }
+    for (size_t i = 0; i < sizeof files / sizeof files[0]; i++)
+    {
+        if (files[i].problem && !problems)
+        {
+            continue;
+        }
+        snprintf(path, sizeof path, "%s/fsfe.org/%s", root, files[i].name);
+        if (!write_file(path, files[i].contents))
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void test_unreadable_content_is_summarised(const char *binary)
+{
+    char root[] = "/tmp/get_stats_skipped_XXXXXX";
+    char directory[512];
+    int exit_code = -1;
+
+    CHECK(mkdtemp(root) != NULL);
+    CHECK(build_skip_site(root, 1));
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {(char *) binary, "-d", directory, "-E", "-N", "-g", "year",
+                    "-b", "2026", "-e", "2026", NULL};
+
+    /* stdout: the report only, never the summary */
+    char *report = run_tool(argv, root, &exit_code);
+    CHECK(report != NULL);
+    /* Unreadable files are left out, not fatal */
+    CHECK(exit_code == 0);
+    if (report != NULL)
+    {
+        CHECK(strstr(report, "Total events: 1\n") != NULL);
+        /* Old <newsset> news count like current ones */
+        CHECK(strstr(report, "Total news: 2\n") != NULL);
+        CHECK(strstr(report, "could not be read") == NULL);
+        free(report);
+    }
+
+    /* stderr: one summary for the run, by reason, with the files named */
+    char *output = run_tool_with_stderr(argv, root, &exit_code);
+    CHECK(output != NULL);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "4 content files could not be read") != NULL);
+        CHECK(strstr(output, "no valid date in the file name (1):\n"
+                             "    fsfe.org/events/2026/event-2026030-typo.en.xml\n") != NULL);
+        CHECK(strstr(output, "malformed XML or unexpected structure (3):\n") != NULL);
+        CHECK(strstr(output, "    fsfe.org/events/2026/event-20260316-root.en.xml\n") != NULL);
+        CHECK(strstr(output, "    fsfe.org/events/2026/event-20260317-text.en.xml\n") != NULL);
+        CHECK(strstr(output, "    fsfe.org/news/2026/news-20260403-root.en.xhtml\n") != NULL);
+        CHECK(strstr(output, "Details in ") != NULL);
+        /* Expected skips stay out of the summary */
+        CHECK(strstr(output, "picnic") == NULL);
+        CHECK(strstr(output, "flyer.pdf") == NULL);
+        /* Not a terminal: no colour codes */
+        CHECK(strchr(output, '\033') == NULL);
+        free(output);
+    }
+
+    remove_tree(root);
+}
+
+static void test_expected_skips_give_no_summary(const char *binary)
+{
+    char root[] = "/tmp/get_stats_wellformed_XXXXXX";
+    char directory[512];
+    int exit_code = -1;
+
+    CHECK(mkdtemp(root) != NULL);
+    CHECK(build_skip_site(root, 0));
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {(char *) binary, "-d", directory, "-E", "-N", "-g", "year",
+                    "-b", "2026", "-e", "2026", NULL};
+    char *output = run_tool_with_stderr(argv, root, &exit_code);
+
+    CHECK(output != NULL);
+    CHECK(exit_code == 0);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Total events: 1\n") != NULL);
+        CHECK(strstr(output, "Total news: 2\n") != NULL);
+        /* A standalone page and a PDF are not problems */
+        CHECK(strstr(output, "could not be read") == NULL);
+        CHECK(strstr(output, "Warning") == NULL);
+        free(output);
+    }
+
+    remove_tree(root);
+}
+
 int main(int argc, char **argv)
 {
     char root[] = "/tmp/get_stats_acceptance_XXXXXX";
@@ -815,6 +973,8 @@ int main(int argc, char **argv)
     test_default_range_is_1985_to_end_of_next_year(argv[1]);
     test_invalid_date_fails(argv[1], root);
     test_missing_group_option_fails(argv[1], root);
+    test_expected_skips_give_no_summary(argv[1]);
+    test_unreadable_content_is_summarised(argv[1]);
     remove_tree(root);
 
     CHECK(mkdtemp(grouped_root) != NULL);

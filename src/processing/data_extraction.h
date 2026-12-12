@@ -22,6 +22,8 @@
  */
 #pragma once
 
+#include <stdio.h>
+
 
 #include "contentType.h"
 #include "date.h"
@@ -46,3 +48,13 @@ typedef struct
  * @return 0 on success, 1 if the directory cannot be read.
  */
 int analyze_dir(DataArchive *archive, char *buff, const enum_content_type type, const date *begin, const date *end);
+
+/** Number of content files left out of ARCHIVE, for any reason. */
+size_t skipped_total(const DataArchive *archive);
+
+/**
+ * Print to OUT, when content files were left out, how many, why and the
+ * first of them, with paths relative to DATA_DIR. LOG_PATH names the log
+ * that holds every detail. Prints nothing when no file was left out.
+ */
+void print_skip_summary(const DataArchive *archive, FILE *out, const char *data_dir, const char *log_path);

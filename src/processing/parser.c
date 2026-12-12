@@ -22,10 +22,15 @@
  */
 #include "parser.h"
 
+#include <string.h>
+#include <libxml/parser.h>
 #include <libxml/tree.h>
 
 #include "logging/logger.h"
 #include "types/basic/news.h"
+
+/* Never use the network; parse errors go to the log, not to stderr */
+static const int XML_OPTIONS = XML_PARSE_NONET | XML_PARSE_NOERROR | XML_PARSE_NOWARNING;
 
 static int process_tags(void *thing, xmlDocPtr filePointer, xmlNodePtr currentAttribute, enum_content_type typeOfThing)
 {
@@ -39,7 +44,10 @@ static int process_tags(void *thing, xmlDocPtr filePointer, xmlNodePtr currentAt
 
             if (key == NULL)
             {
-                fprintf(stderr, "Tag key is NULL\n");
+                char message[FILENAME_MAX + 100];
+                snprintf((char *)message, sizeof message, "Tag key is NULL in file: %s", filePointer->name);
+                log_message(WARNING, "parser", message);
+                // fprintf(stderr, "Tag key is NULL\n");
                 return 0;
             }
             // fprintf(stdout, "[DEBUG] Tag key: %s\n", key);
@@ -48,7 +56,9 @@ static int process_tags(void *thing, xmlDocPtr filePointer, xmlNodePtr currentAt
                                         : news_add_tag(thing, (const char *) key);
             if (!resultTagAddition)
             {
-                fprintf(stderr, "Failed to add tag: %s\n", key);
+                char message[FILENAME_MAX + 100];
+                snprintf((char *)message, sizeof message, "Failed to add tag: %s", key);
+                log_message(WARNING, "parser", message);
                 xmlFree(key);
                 return 0;
             }
@@ -75,10 +85,16 @@ int parse_event_file(const char *filename, FileMetadata *metadata, EVENT **evt)
         return 2;
     }
 
-    xmlDocPtr filePointer = xmlParseFile(filename);
+    xmlDocPtr filePointer = xmlReadFile(filename, NULL, XML_OPTIONS);
     if (filePointer == NULL)
     {
-        fprintf(stderr, "Failed to parse XML file: %s\n", filename);
+        // fprintf(stderr, "Failed to parse XML file: %s\n", filename);
+        char message[FILENAME_MAX + 100];
+        const xmlError *error = xmlGetLastError();
+        const char *reason = error != NULL && error->message != NULL ? error->message : "unknown error";
+        snprintf(message, sizeof message, "Failed to parse XML file: %s: line %d: %.*s", filename,
+                 error != NULL ? error->line : 0, (int) strcspn(reason, "\n"), reason);
+        log_message(WARNING, "parser", message);
         event_destroy(event);
         return 3;
     }
@@ -86,7 +102,9 @@ int parse_event_file(const char *filename, FileMetadata *metadata, EVENT **evt)
     xmlNodePtr root = xmlDocGetRootElement(filePointer);
     if (root == NULL)
     {
-        fprintf(stderr, "Empty XML document: %s\n", filename);
+        char message[FILENAME_MAX + 100];
+        snprintf((char *)message, sizeof message, "Empty XML document: %s", filename);
+        log_message(WARNING, "parser", message);
         event_destroy(event);
         xmlFreeDoc(filePointer);
         return 3;
@@ -94,7 +112,10 @@ int parse_event_file(const char *filename, FileMetadata *metadata, EVENT **evt)
 
     if (xmlStrcmp(root->name, (const xmlChar *) "eventset"))
     {
-        fprintf(stderr, "Invalid root element in XML document: %s\n", filename);
+        // fprintf(stderr, "Invalid root element in XML document: %s\n", filename);
+        char message[FILENAME_MAX + 100];
+        snprintf((char *)message, sizeof message, "Invalid root element in XML document: %s", filename);
+        log_message(WARNING, "parser", message);
         event_destroy(event);
         xmlFreeDoc(filePointer);
         return 3;
@@ -126,7 +147,9 @@ int parse_event_file(const char *filename, FileMetadata *metadata, EVENT **evt)
                     xmlChar *series = xmlNodeGetContent(currentAttribute);
                     if (!event_set_series(event, (const char *) series))
                     {
-                        fprintf(stderr, "Failed to set series: %s\n", series);
+                        char message[FILENAME_MAX + 100];
+                        snprintf((char *)message, sizeof message, "Failed to set series: %s", series);
+                        log_message(WARNING, "parser", message);
                         event_destroy(event);
                         xmlFree(series);
                         xmlFreeDoc(filePointer);
@@ -139,7 +162,9 @@ int parse_event_file(const char *filename, FileMetadata *metadata, EVENT **evt)
                     xmlChar *country = xmlNodeGetContent(currentAttribute);
                     if (!event_set_country(event, (const char *) country))
                     {
-                        fprintf(stderr, "Failed to set country: %s\n", country);
+                        char message[FILENAME_MAX + 100];
+                        snprintf((char *)message, sizeof message, "Failed to set country: %s", country);
+                        log_message(WARNING, "parser", message);
                         event_destroy(event);
                         xmlFree(country);
                         xmlFreeDoc(filePointer);
@@ -152,7 +177,10 @@ int parse_event_file(const char *filename, FileMetadata *metadata, EVENT **evt)
                     xmlChar *city = xmlNodeGetContent(currentAttribute);
                     if (!event_set_city(event, (const char *) city))
                     {
-                        fprintf(stderr, "Failed to set city: %s\n", city);
+                        // fprintf(stderr, "Failed to set city: %s\n", city);
+                        char message[FILENAME_MAX + 100];
+                        snprintf((char *)message, sizeof message, "Failed to set city: %s", city);
+                        log_message(WARNING, "parser", message);
                         event_destroy(event);
                         xmlFree(city);
                         xmlFreeDoc(filePointer);
@@ -189,10 +217,16 @@ int parse_news_file(const char *filename, FileMetadata *metadata, NEWS **news)
         return 2;
     }
 
-    xmlDocPtr filePointer = xmlParseFile(filename);
+    xmlDocPtr filePointer = xmlReadFile(filename, NULL, XML_OPTIONS);
     if (filePointer == NULL)
     {
-        fprintf(stderr, "Failed to parse XML file: %s\n", filename);
+        char message[FILENAME_MAX + 100];
+        const xmlError *error = xmlGetLastError();
+        const char *reason = error != NULL && error->message != NULL ? error->message : "unknown error";
+        snprintf(message, sizeof message, "Failed to parse XML file: %s: line %d: %.*s", filename,
+                 error != NULL ? error->line : 0, (int) strcspn(reason, "\n"), reason);
+        log_message(ERROR, "parser", message);
+        // fprintf(stderr, "Failed to parse XML file: %s\n", filename);
         news_destroy(dest);
         return 3;
     }
@@ -200,15 +234,23 @@ int parse_news_file(const char *filename, FileMetadata *metadata, NEWS **news)
     xmlNodePtr root = xmlDocGetRootElement(filePointer);
     if (root == NULL)
     {
-        fprintf(stderr, "Empty XML document: %s\n", filename);
+        // fprintf(stderr, "Empty XML document: %s\n", filename);
+        char message[FILENAME_MAX + 100];
+        snprintf((char *)message, sizeof message, "Empty XML document: %s", filename);
+        log_message(ERROR, "parser", message);
+        // fprintf(stderr, "Empty XML document: %s\n", filename);
         news_destroy(dest);
         xmlFreeDoc(filePointer);
         return 3;
     }
 
-    if (xmlStrcmp(root->name, (const xmlChar *) "html"))
+    if (xmlStrcmp(root->name, (const xmlChar *) "html") &&
+        xmlStrcmp(root->name, (const xmlChar *) "newsset"))
     {
-        fprintf(stderr, "Invalid root element in XML document: %s\n", filename);
+        // fprintf(stderr, "Invalid root element in XML document: %s\n", filename);
+        char message[FILENAME_MAX + 100];
+        snprintf((char *)message, sizeof message, "Invalid root element in XML document: %s", filename);
+        log_message(ERROR, "parser", message);
         news_destroy(dest);
         xmlFreeDoc(filePointer);
         return 3;
@@ -218,7 +260,10 @@ int parse_news_file(const char *filename, FileMetadata *metadata, NEWS **news)
     news_set_identifier(dest, metadata->identifier);
     if (!news_set_language(dest, &metadata->language))
     {
-        fprintf(stderr, "Failed to set language for news: %s\n", filename);
+        // fprintf(stderr, "Failed to set language for news: %s\n", filename);
+        char message[FILENAME_MAX + 100];
+        snprintf((char *)message, sizeof message, "Failed to set language for news: %s", filename);
+        log_message(ERROR, "parser", message);
         news_destroy(dest);
         xmlFreeDoc(filePointer);
         return 4;
@@ -234,7 +279,10 @@ int parse_news_file(const char *filename, FileMetadata *metadata, NEWS **news)
                 {
                     if (!process_tags(dest, filePointer, currentNode, metadata->type))
                     {
-                        fprintf(stderr, "Failed to process tags for news: %s\n", filename);
+                        // fprintf(stderr, "Failed to process tags for news: %s\n", filename);
+                        char message[FILENAME_MAX + 100];
+                        snprintf((char *)message, sizeof message, "Failed to process tags for news: %s", filename);
+                        log_message(ERROR, "parser", message);
                         news_destroy(dest);
                         xmlFreeDoc(filePointer);
                         return 3;
@@ -246,7 +294,9 @@ int parse_news_file(const char *filename, FileMetadata *metadata, NEWS **news)
                     xmlChar *author = xmlGetProp(currentNode, (const xmlChar *) "id");
                     if (!news_set_author(dest, (const char *) author))
                     {
-                        fprintf(stderr, "Failed to set author: %s\n", author);
+                        char message[FILENAME_MAX + 100];
+                        snprintf((char *)message, sizeof message, "Failed to set author: %s", author);
+                        log_message(WARNING, "parser", message);
                         xmlFree(author);
                         xmlFreeDoc(filePointer);
                         news_destroy(dest);

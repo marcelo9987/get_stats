@@ -239,9 +239,12 @@ static int print_news_report(const NEWS_VECTOR *vector, const ReportConfig *conf
 /* main                                                               */
 /* ------------------------------------------------------------------ */
 
+/* Log of every run, in the working directory */
+static const char LOG_FILE[] = "data.log";
+
 int main(int argc, char *argv[])
 {
-    init_logging("data.log");
+    init_logging(LOG_FILE);
     set_log_level(INFO);
     enable_module("main");
     enable_module("extraction");
@@ -393,7 +396,7 @@ int main(int argc, char *argv[])
 
     char buf[PATH_MAX];
 
-    DataArchive *archive = malloc(sizeof(DataArchive));
+    DataArchive *archive = calloc(1, sizeof(DataArchive));
 
     if (archive == NULL)
     {
@@ -484,7 +487,8 @@ int main(int argc, char *argv[])
     }
 
 
-    // --
+    /* Content files that could not be used: one summary for the whole run */
+    print_skip_summary(archive, stderr, arguments.directory, LOG_FILE);
 
     int status = EXIT_SUCCESS;
 
