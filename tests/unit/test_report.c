@@ -321,7 +321,7 @@ static void test_country_codes_are_not_grouped_as_tags(void)
 
     event_add_tag(with_other_tag, "xk");
     event_add_tag(with_other_tag, "conference");
-    event_add_tag(country_tags_only, "US");
+    event_add_tag(country_tags_only, "XK");
     event_add_tag(unknown_code_tag, "zz");
 
     CHECK(report_config_parse(&config, "tag,country") == 0);
@@ -330,7 +330,7 @@ static void test_country_codes_are_not_grouped_as_tags(void)
     if (root != NULL)
     {
         CHECK(find_child(root, "xk") == NULL);
-        CHECK(find_child(root, "US") == NULL);
+        CHECK(find_child(root, "XK") == NULL);
         CHECK(find_child(root, "conference") != NULL);
         CHECK(find_child(root, "zz") != NULL);
 
