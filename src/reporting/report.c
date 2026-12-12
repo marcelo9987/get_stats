@@ -55,8 +55,26 @@ static const DimensionOption available_dimensions[] = {
 #define DIMENSION_COUNT \
     (sizeof(available_dimensions) / sizeof(available_dimensions[0]))
 
-#define UNKNOWN_VALUE  "unknown"
-#define UNTAGGED_VALUE "untagged"
+/*
+ * Group for items that lack a value for a dimension (e.g. old event
+ * files without <series>). Each dimension has its own name, so the
+ * missing group says which field was missing at every level.
+ */
+static const char *missing_value_label(GroupDimension dimension)
+{
+    switch (dimension)
+    {
+        case GROUP_YEAR:     return "no year";
+        case GROUP_SERIES:   return "no series";
+        case GROUP_TAG:      return "untagged";
+        case GROUP_COUNTRY:  return "no country";
+        case GROUP_CITY:     return "no city";
+        case GROUP_AUTHOR:   return "no author";
+        case GROUP_LANGUAGE: return "no language";
+    }
+
+    return "unknown";
+}
 
 /* --------------------------------------------------
  * String utilities
@@ -559,23 +577,28 @@ static const char *item_dimension_raw_value(
 
 /*
  * Returns a newly allocated, normalized value for the given dimension.
- * Missing or blank values become "unknown" ("untagged" for tags).
+ * Missing or blank values become the dimension's missing-value label
+ * ("no series", "no country", "untagged", ...) and set *IS_MISSING.
  * Returns NULL only on allocation failure.
  */
 static char *item_dimension_value(
     const ReportItem *item,
     const ReportConfig *config,
     GroupDimension    dimension,
-    size_t            index
+    size_t            index,
+    int *             is_missing
 )
 {
     char        buffer[32];
     const char *raw = item_dimension_raw_value(
         item, config, dimension, index, buffer, sizeof(buffer));
-    const char *fallback = dimension == GROUP_TAG ? UNTAGGED_VALUE : UNKNOWN_VALUE;
+    const char *fallback = missing_value_label(dimension);
+
+    *is_missing = 0;
 
     if (raw == NULL)
     {
+        *is_missing = 1;
         return string_duplicate(fallback);
     }
 
@@ -589,6 +612,7 @@ static char *item_dimension_value(
     if (value != NULL && *value == '\0')
     {
         free(value);
+        *is_missing = 1;
         return string_duplicate(fallback);
     }
 
@@ -652,7 +676,7 @@ static int item_unit_key(
  * Tree management
  * -------------------------------------------------- */
 
-static GroupNode *group_create(const char *name)
+static GroupNode *group_create(const char *name, int is_missing)
 {
     GroupNode *node = calloc(1, sizeof(GroupNode));
 
@@ -669,17 +693,24 @@ static GroupNode *group_create(const char *name)
         return NULL;
     }
 
+    node->is_missing = is_missing;
     return node;
 }
 
+/*
+ * A missing-value group never matches a real value, even one spelled
+ * like its label (e.g. a city actually called "no city").
+ */
 static GroupNode *group_find_child(
     GroupNode * parent,
-    const char *name
+    const char *name,
+    int         is_missing
 )
 {
     for (size_t i = 0; i < parent->children_count; i++)
     {
-        if (string_casecmp(parent->children[i]->name, name) == 0)
+        if (parent->children[i]->is_missing == is_missing &&
+            string_casecmp(parent->children[i]->name, name) == 0)
         {
             return parent->children[i];
         }
@@ -836,7 +867,8 @@ static int insert_item(
 
     for (size_t i = 0; i < values_count; i++)
     {
-        char *value = item_dimension_value(item, config, dimension, i);
+        int   is_missing;
+        char *value = item_dimension_value(item, config, dimension, i, &is_missing);
 
         if (value == NULL)
         {
@@ -853,7 +885,9 @@ static int insert_item(
 
         for (size_t j = 0; j < i && !duplicate; j++)
         {
-            char *previous = item_dimension_value(item, config, dimension, j);
+            int   previous_missing;
+            char *previous = item_dimension_value(
+                item, config, dimension, j, &previous_missing);
 
             if (previous == NULL)
             {
@@ -861,7 +895,8 @@ static int insert_item(
                 return -1;
             }
 
-            duplicate = string_casecmp(value, previous) == 0;
+            duplicate = previous_missing == is_missing &&
+                        string_casecmp(value, previous) == 0;
             free(previous);
         }
 
@@ -871,11 +906,11 @@ static int insert_item(
             continue;
         }
 
-        GroupNode *child = group_find_child(node, value);
+        GroupNode *child = group_find_child(node, value, is_missing);
 
         if (child == NULL)
         {
-            child = group_create(value);
+            child = group_create(value, is_missing);
 
             if (child == NULL)
             {
@@ -917,24 +952,15 @@ static int insert_item(
  * Deterministic ordering
  * -------------------------------------------------- */
 
-static int is_placeholder(const char *name)
-{
-    return strcmp(name, UNKNOWN_VALUE) == 0 ||
-           strcmp(name, UNTAGGED_VALUE) == 0;
-}
-
 static int group_compare(const void *a, const void *b)
 {
     const GroupNode *left  = *(const GroupNode *const *) a;
     const GroupNode *right = *(const GroupNode *const *) b;
 
-    /* Placeholders ("unknown", "untagged") always go last */
-    const int left_placeholder  = is_placeholder(left->name);
-    const int right_placeholder = is_placeholder(right->name);
-
-    if (left_placeholder != right_placeholder)
+    /* Missing-value groups ("no series", "untagged", ...) always go last */
+    if (left->is_missing != right->is_missing)
     {
-        return left_placeholder - right_placeholder;
+        return left->is_missing - right->is_missing;
     }
 
     const int cmp = string_casecmp(left->name, right->name);
@@ -982,7 +1008,7 @@ static GroupNode *report_build_items(
         return NULL;
     }
 
-    GroupNode *root = group_create("ROOT");
+    GroupNode *root = group_create("ROOT", 0);
 
     if (root == NULL)
     {

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static const char *LLW_EVENT =
@@ -64,6 +65,13 @@ static const char *BONN_MEETING =
     "<country>DE</country>\n"
     "<city>Bonn</city>\n"
     "<tags><tag key=\"meeting\"/></tags>\n"
+    "</event></eventset>\n";
+
+/* Old event files often lack <series>, <country> and <city> */
+static const char *LEGACY_EVENT =
+    "<?xml version=\"1.0\"?>\n"
+    "<eventset><event>\n"
+    "<tags><tag key=\"community\"/></tags>\n"
     "</event></eventset>\n";
 
 static int write_file(const char *path, const char *contents)
@@ -207,6 +215,11 @@ static int build_site(const char *root)
     {
         return 0;
     }
+    snprintf(path, sizeof path, "%s/fsfe.org/events/2014", root);
+    if (!make_directory(path))
+    {
+        return 0;
+    }
     snprintf(path, sizeof path, "%s/fsfe.org/news", root);
     if (!make_directory(path))
     {
@@ -239,6 +252,16 @@ static int build_site(const char *root)
         return 0;
     }
     snprintf(path, sizeof path, "%s/fsfe.org/events/2025/event-20250110-old.en.xml", root);
+    if (!write_file(path, OLD_EVENT))
+    {
+        return 0;
+    }
+    snprintf(path, sizeof path, "%s/fsfe.org/events/2014/event-20140110-legacy.en.xml", root);
+    if (!write_file(path, LEGACY_EVENT))
+    {
+        return 0;
+    }
+    snprintf(path, sizeof path, "%s/fsfe.org/events/2014/event-20140220-other.en.xml", root);
     if (!write_file(path, OLD_EVENT))
     {
         return 0;
@@ -464,6 +487,120 @@ static void test_event_report_follows_the_stories(const char *binary, const char
     free(output);
 }
 
+static void test_events_with_missing_fields_are_grouped(const char *binary, const char *root)
+{
+    char directory[512];
+    char *output;
+    int exit_code = -1;
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {
+        (char *) binary,
+        "-d",
+        directory,
+        "-b",
+        "2014-01-01",
+        "-e",
+        "2014-12-31",
+        "-E",
+        "-g",
+        "series,country,city",
+        NULL,
+    };
+
+    output = run_tool(argv, root, &exit_code);
+    CHECK(output != NULL);
+    CHECK(exit_code == 0);
+    if (output == NULL)
+    {
+        return;
+    }
+
+    /* The legacy event is counted, not dropped */
+    CHECK(strstr(output, "Total events: 2\n") != NULL);
+    CHECK(strstr(output,
+                 "old-2025: 1 event\n"
+                 "    Spain: 1 event\n"
+                 "        Vigo: 1 event\n"
+                 "no series: 1 event\n"
+                 "    no country: 1 event\n"
+                 "        no city: 1 event\n") != NULL);
+    free(output);
+}
+
+/*
+ * A site with events on both sides of the default range limits:
+ * 1984 and 1985, next year and the year after.
+ */
+static int build_default_range_site(const char *root, int next_year)
+{
+    const int years[] = {1984, 1985, next_year, next_year + 1};
+    const char *days[] = {"1231", "0101", "1231", "0101"};
+    char path[512];
+
+    snprintf(path, sizeof path, "%s/fsfe.org", root);
+    if (!make_directory(path))
+    {
+        return 0;
+    }
+    snprintf(path, sizeof path, "%s/fsfe.org/events", root);
+    if (!make_directory(path))
+    {
+        return 0;
+    }
+
+    for (size_t i = 0; i < sizeof(years) / sizeof(years[0]); i++)
+    {
+        snprintf(path, sizeof path, "%s/fsfe.org/events/%d", root, years[i]);
+        if (!make_directory(path))
+        {
+            return 0;
+        }
+        snprintf(path, sizeof path, "%s/fsfe.org/events/%d/event-%d%s-edge.en.xml",
+                 root, years[i], years[i], days[i]);
+        if (!write_file(path, OLD_EVENT))
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+static void test_default_range_is_1985_to_end_of_next_year(const char *binary)
+{
+    char root[] = "/tmp/get_stats_range_XXXXXX";
+    char directory[512];
+    char expected[64];
+    int exit_code = -1;
+    const time_t now = time(NULL);
+    struct tm local;
+
+    CHECK(now != (time_t) -1 && localtime_r(&now, &local) != NULL);
+    const int next_year = local.tm_year + 1900 + 1;
+
+    CHECK(mkdtemp(root) != NULL);
+    CHECK(build_default_range_site(root, next_year));
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {(char *) binary, "-d", directory, "-E", "-g", "year", NULL};
+    char *output = run_tool(argv, root, &exit_code);
+
+    CHECK(output != NULL);
+    CHECK(exit_code == 0);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Total events: 2\n") != NULL);
+        CHECK(strstr(output, "1985: 1 event\n") != NULL);
+        CHECK(strstr(output, "1984") == NULL);
+        snprintf(expected, sizeof expected, "%d: 1 event\n", next_year);
+        CHECK(strstr(output, expected) != NULL);
+        snprintf(expected, sizeof expected, "%d:", next_year + 1);
+        CHECK(strstr(output, expected) == NULL);
+        free(output);
+    }
+
+    remove_tree(root);
+}
+
 static void test_news_scan_does_not_inflate_events(const char *binary, const char *root)
 {
     char directory[512];
@@ -542,7 +679,7 @@ static void test_news_report_follows_the_stories(const char *binary, const char 
     CHECK(strstr(news, "Ana: 1 news\n") != NULL);
     CHECK(strstr(news, "FSFE Team: 1 news\n") != NULL);
     /* Series does not exist for news and is skipped */
-    CHECK(strstr(news, "unknown") == NULL);
+    CHECK(strstr(news, "no series") == NULL);
     CHECK(strstr(news, "llw-2026") == NULL);
 
     free(output);
@@ -578,6 +715,7 @@ int main(int argc, char **argv)
     CHECK(mkdtemp(root) != NULL);
     CHECK(build_site(root));
     test_event_report_follows_the_stories(argv[1], root);
+    test_events_with_missing_fields_are_grouped(argv[1], root);
     test_news_scan_does_not_inflate_events(argv[1], root);
     test_news_report_follows_the_stories(argv[1], root);
     test_missing_directory_fails(argv[1], root);

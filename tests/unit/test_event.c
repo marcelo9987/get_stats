@@ -121,12 +121,15 @@ static void test_clone_requires_mandatory_fields(void)
 
     event_set_date(event, &when);
     event_set_language(event, &english);
-    event_set_identifier(event, "event-20260601-summit");
     CHECK(event_clone(event) == NULL);
 
-    event_set_series(event, "summit-2026");
+    /* Series, country and city are optional (old event files lack them) */
+    event_set_identifier(event, "event-20260601-summit");
     EVENT *copy = event_clone(event);
     CHECK(copy != NULL);
+    CHECK(event_get_series(copy) == NULL);
+    CHECK(event_get_country(copy) == NULL);
+    CHECK(event_get_city(copy) == NULL);
 
     event_destroy(copy);
     event_destroy(event);
