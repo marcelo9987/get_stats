@@ -41,20 +41,34 @@ static char doc[] = "getStats -- A program for getting pages stats built for the
  * within a group, so each one gets its own group, numbered in order.
  * Give a new option the next number where it should appear.
  */
+
+/* Key of --usage, which has no short option (any value above 255) */
+// #define OPTION_USAGE 0x100
+
 static struct argp_option options[] =
 {
-    // {.name = "help",        .key = 'h', .arg = 0,               .flags = 0, .doc = "Show this help message"},
-    {.name = "scan-news",   .key = 'N', .arg = 0,               .flags = 0, .group = 1,  .doc = "Scan news files"},
-    {.name = "scan-events", .key = 'E', .arg = 0,               .flags = 0, .group = 1,  .doc = "Scan events files"},
-    {.name = "group",       .key = 'g', .arg = "DIM[,DIM...]",  .flags = 0, .group = 3,  .doc = "Comma-separated list of dimensions to group by (see DIMENSIONS below)"},
+    /*
+     * Entries with only .doc and .group are section headers: argp prints
+     * them as titles above the options of the same group.
+     */
+    {.doc = "Mandatory options:", .group = 1},
+    {.name = "group",       .key = 'g', .arg = "DIM[,DIM...]",  .flags = 0, .group = 1,  .doc = "Comma-separated list of dimensions to group by (see DIMENSIONS below)"},
+
+    {.doc = "Optional options:", .group = 2},
+    {.name = "scan-news",   .key = 'N', .arg = 0,               .flags = 0, .group = 2,  .doc = "Scan news files"},
+    {.name = "scan-events", .key = 'E', .arg = 0,               .flags = 0, .group = 2,  .doc = "Scan events files"},
+    {.name = "begin",       .key = 'b', .arg = "BEGIN",         .flags = 0, .group = 3,  .doc = "Year-Month-Day starting to count (default: 1985-01-01)"},
+    {.name = "end",         .key = 'e', .arg = "END",           .flags = 0, .group = 3,  .doc = "Year-Month-Day ending to count (default: December 31st of next year)"},
     {.name = "verbose",     .key = 'v', .arg = 0,               .flags = 0, .group = 4,  .doc = "Display more detailed information on output"},
     {.name = "directory",   .key = 'd', .arg = "DIR",           .flags = 0, .group = 5,  .doc = "Where is the folder located (default: .)"},
-    {.name = "begin",       .key = 'b', .arg = "BEGIN",         .flags = 0, .group = 2,  .doc = "Year-Month-Day starting to count (default: 1985-01-01)"},
-    {.name = "end",         .key = 'e', .arg = "END",           .flags = 0, .group = 2,  .doc = "Year-Month-Day ending to count (default: December 31st of next year)"},
     {.name = "series-file", .key = 's', .arg = "FILE",          .flags = 0, .group = 6,  .doc = "Series counted once per edition (default: ./groups.xml)"},
     /*
-    {.name="usage",         .key='u',   .arg=0,                 .flags = 0, .doc="Display usage information"},
-    */
+     * Replace argp's built-in help options (disabled with ARGP_NO_HELP in
+     * parse_arguments) so help is -h instead of -?. Group -1 lists them last.
+     */
+    {.name = "help",        .key = 'h', .arg = 0,               .flags = 0, .group = -1, .doc = "Give this help list"},
+    {.name = "usage",       .key = 'u', .arg = 0,      .flags = 0, .group = -1, .doc = "Give a short usage message"},
+    {.name = "version",     .key = 'V', .arg = 0,               .flags = 0, .group = -1, .doc = "Print program version"},
     {0}
 };
 
@@ -202,7 +216,19 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
             break;
 
         case 'h':
-            argp_state_help(state, stdout, ARGP_HELP_STD_HELP);
+            argp_state_help(state, state->out_stream, ARGP_HELP_STD_HELP);
+            break;
+
+        case 'u':
+            argp_state_help(state, state->out_stream, ARGP_HELP_USAGE | ARGP_HELP_EXIT_OK);
+            break;
+
+        case 'V':
+            fprintf(state->out_stream, "%s\n", argp_program_version);
+            if (!(state->flags & ARGP_NO_EXIT))
+            {
+                exit(EXIT_SUCCESS);
+            }
             break;
 
         case 'b':
@@ -228,10 +254,6 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
                 return -1;
             }
          break;
-
-        // case 'u':
-        //     argp_state_help(state, stdout, ARGP_HELP_STD_HELP);
-        //     break;
 
         case ARGP_KEY_END:
             if (state->arg_num > 0 || groups_set==false)
@@ -274,7 +296,8 @@ void parse_arguments(const int argc, char **argv, struct arguments *arguments)
     static struct argp argp = {.options = options, .parser = parse_options,.args_doc = NULL,.doc = doc,
                                .help_filter = help_filter};
 
-    argp_parse(&argp, argc, argv, 0/*OPTION_NO_USAGE*/, 0, arguments);
+    /* ARGP_NO_HELP: -h, --usage and -V are declared in options[] instead */
+    argp_parse(&argp, argc, argv, ARGP_NO_HELP, 0, arguments);
     if (arguments->scan_events == 0 && arguments->scan_news == 0)
     {
         arguments->scan_events = 1;
