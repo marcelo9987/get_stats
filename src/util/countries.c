@@ -24,6 +24,7 @@
 
 #include "countries.h"
 
+#include <ctype.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -293,24 +294,27 @@ char *decode_country_name(const char *country_code)
                 {.code = "ZW", .name = "Zimbabwe"}
             };
 
-    const size_t num_countries = sizeof(country_table) / sizeof(country_table[0]);
-
-    for (size_t i = 0; i < num_countries; i++)
+    if (strlen(country_code) == 2)
     {
-        if (strncmp(country_code, country_table[i].code, 2) == 0)
+        const size_t num_countries = sizeof(country_table) / sizeof(country_table[0]);
+
+        for (size_t i = 0; i < num_countries; i++)
         {
-            return strdup(country_table[i].name);
+            if (strcmp(country_code, country_table[i].code) == 0)
+            {
+                return strdup(country_table[i].name);
+            }
         }
     }
 
-    char *unknown_country = malloc(strlen("Unknown country code: ") + strlen(country_code) + 1);
-    snprintf(unknown_country, strlen("Unknown country code: ") + strlen(country_code) + 1, "Unknown country code: %s",
-             country_code);
+    const size_t unknown_size = strlen("Unknown country code: ") + strlen(country_code) + 1;
+    char *unknown_country = malloc(unknown_size);
 
     if (unknown_country == NULL)
     {
         return NULL;
     }
 
+    snprintf(unknown_country, unknown_size, "Unknown country code: %s", country_code);
     return unknown_country;
 }
