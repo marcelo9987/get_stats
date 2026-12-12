@@ -53,11 +53,13 @@ static void test_news_and_verbose_and_year_month(void)
     char arg6[] = "2025-01";
     char arg7[] = "--scan-news";
     char arg8[] = "--verbose";
-    char *argv[] = {arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8};
+    char arg9[] = "--group";
+    char arg10[] = "tag";
+    char *argv[] = {arg0, arg1, arg2, arg3, arg4, arg5, arg6, arg7, arg8, arg9, arg10};
     ReportConfig config = {0};
     struct arguments arguments = {.reporting_config = &config};
 
-    parse_arguments(9, argv, &arguments);
+    parse_arguments(11, argv, &arguments);
 
     CHECK_STREQ(arguments.directory, "/site/");
     CHECK(arguments.begin_year == 2024);
@@ -69,7 +71,10 @@ static void test_news_and_verbose_and_year_month(void)
     CHECK(arguments.scan_news == 1);
     CHECK(arguments.scan_events == 0);
     CHECK(arguments.verbose == 1);
-    CHECK(config.count == 0);
+    CHECK(config.count == 1);
+    CHECK(config.dimensions[0] == GROUP_TAG);
+
+    report_config_free(&config);
 }
 
 static void test_default_scans_events_and_news(void)
@@ -77,14 +82,37 @@ static void test_default_scans_events_and_news(void)
     char arg0[] = "get_stats";
     char arg1[] = "-d";
     char arg2[] = "/site/";
-    char *argv[] = {arg0, arg1, arg2};
+    char arg3[] = "-g";
+    char arg4[] = "year";
+    char *argv[] = {arg0, arg1, arg2, arg3, arg4};
     ReportConfig config = {0};
     struct arguments arguments = {.reporting_config = &config};
 
-    parse_arguments(3, argv, &arguments);
+    parse_arguments(5, argv, &arguments);
 
     CHECK(arguments.scan_events == 1);
     CHECK(arguments.scan_news == 1);
+
+    report_config_free(&config);
+}
+
+static void test_repeated_group_option_keeps_the_last(void)
+{
+    char arg0[] = "get_stats";
+    char arg1[] = "-g";
+    char arg2[] = "year,country";
+    char arg3[] = "-g";
+    char arg4[] = "series";
+    char *argv[] = {arg0, arg1, arg2, arg3, arg4};
+    ReportConfig config = {0};
+    struct arguments arguments = {.reporting_config = &config};
+
+    parse_arguments(5, argv, &arguments);
+
+    CHECK(config.count == 1);
+    CHECK(config.dimensions[0] == GROUP_SERIES);
+
+    report_config_free(&config);
 }
 
 int main(void)
@@ -92,5 +120,6 @@ int main(void)
     test_explicit_event_scan_and_grouping();
     test_news_and_verbose_and_year_month();
     test_default_scans_events_and_news();
+    test_repeated_group_option_keeps_the_last();
     return test_summary("unit/arguments");
 }

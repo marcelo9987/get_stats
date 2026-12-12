@@ -757,6 +757,41 @@ static void test_directory_without_website_fails(const char *binary, const char 
     }
 }
 
+static void test_invalid_date_fails(const char *binary, const char *root)
+{
+    char directory[512];
+    int exit_code = -1;
+
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {(char *) binary, "-d", directory, "-E", "-g", "year",
+                    "-b", "2026-13-01", NULL};
+    char *output = run_tool(argv, root, &exit_code);
+
+    CHECK(exit_code != 0 && exit_code != 126 && exit_code != 127);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Event Report") == NULL);
+        free(output);
+    }
+}
+
+static void test_missing_group_option_fails(const char *binary, const char *root)
+{
+    char directory[512];
+    int exit_code = -1;
+
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {(char *) binary, "-d", directory, "-E", NULL};
+    char *output = run_tool(argv, root, &exit_code);
+
+    CHECK(exit_code != 0 && exit_code != 126 && exit_code != 127);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Event Report") == NULL);
+        free(output);
+    }
+}
+
 int main(int argc, char **argv)
 {
     char root[] = "/tmp/get_stats_acceptance_XXXXXX";
@@ -778,6 +813,8 @@ int main(int argc, char **argv)
     test_directory_without_trailing_slash(argv[1], root);
     test_directory_without_website_fails(argv[1], root);
     test_default_range_is_1985_to_end_of_next_year(argv[1]);
+    test_invalid_date_fails(argv[1], root);
+    test_missing_group_option_fails(argv[1], root);
     remove_tree(root);
 
     CHECK(mkdtemp(grouped_root) != NULL);

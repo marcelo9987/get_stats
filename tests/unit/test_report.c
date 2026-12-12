@@ -693,6 +693,57 @@ static void test_news_are_not_grouped(void)
     news_destroy(b);
 }
 
+static void test_country_codes_are_decoded_whatever_the_case(void)
+{
+    ReportConfig config = {0};
+    EVENT *upper = make_event(1, 1, "event-upper", NULL, "DE", NULL);
+    EVENT *lower = make_event(1, 2, "event-lower", NULL, "de", NULL);
+    EVENT *spaced = make_event(1, 3, "event-spaced", NULL, " De ", NULL);
+    EVENT *named = make_event(1, 4, "event-named", NULL, "France", NULL);
+    EVENT *blank = make_event(1, 5, "event-blank", NULL, "  ", NULL);
+    const EVENT *events[5] = {upper, lower, spaced, named, blank};
+    GroupNode *root;
+
+    CHECK(report_config_parse(&config, "country") == 0);
+    root = report_build(events, 5, &config);
+    CHECK(root != NULL);
+    CHECK(root->children_count == 3);
+    CHECK(find_child(root, "Germany") != NULL);
+    CHECK(find_child(root, "Germany")->events_count == 3);
+    /* Full names are not looked up as codes */
+    CHECK(find_child(root, "France") != NULL);
+    CHECK(find_child(root, "no country") != NULL);
+
+    report_free(root);
+    report_config_free(&config);
+    event_destroy(upper);
+    event_destroy(lower);
+    event_destroy(spaced);
+    event_destroy(named);
+    event_destroy(blank);
+}
+
+static void test_config_parse_replaces_and_keeps_on_error(void)
+{
+    ReportConfig config = {0};
+
+    CHECK(report_config_set_news_tags(&config, "newsletter,podcast") == 0);
+    CHECK(report_config_parse(&config, "year,tag") == 0);
+
+    /* A second list replaces the first (the old one is freed) */
+    CHECK(report_config_parse(&config, "series") == 0);
+    CHECK(config.count == 1);
+    CHECK(config.dimensions[0] == GROUP_SERIES);
+
+    /* A rejected list leaves the dimensions and the news tags alone */
+    CHECK(report_config_parse(&config, "series,not-a-dimension") == -1);
+    CHECK(config.count == 1);
+    CHECK(config.dimensions != NULL && config.dimensions[0] == GROUP_SERIES);
+    CHECK(config.news_tags_count == 2);
+
+    report_config_free(&config);
+}
+
 int main(void)
 {
     test_config_parse();
@@ -710,5 +761,7 @@ int main(void)
     test_grouped_series_count_once_per_edition();
     test_without_grouped_series_every_event_counts();
     test_news_are_not_grouped();
+    test_country_codes_are_decoded_whatever_the_case();
+    test_config_parse_replaces_and_keeps_on_error();
     return test_summary("unit/report");
 }

@@ -260,6 +260,133 @@ static void test_directory_scan_deduplicates_and_filters(const char *directory)
     news_vector_destroy(archive.news_vector);
 }
 
+static void test_date_range_checks_both_bounds(const char *directory)
+{
+    char range_dir[512];
+    char path[576];
+    DataArchive archive = {0};
+    /* Begin day after the file days of later months, end before June */
+    const date begin = {.year = 2026, .month = 1, .day = 15};
+    const date end = {.year = 2026, .month = 3, .day = 10};
+
+    snprintf(range_dir, sizeof range_dir, "%s/range", directory);
+    CHECK(make_directory(range_dir));
+
+    snprintf(path, sizeof path, "%s/event-20260110-before.en.xml", range_dir);
+    CHECK(write_file(path, EVENT_XML));
+    snprintf(path, sizeof path, "%s/event-20260115-first.en.xml", range_dir);
+    CHECK(write_file(path, EVENT_XML));
+    snprintf(path, sizeof path, "%s/event-20260201-inside.en.xml", range_dir);
+    CHECK(write_file(path, EVENT_XML));
+    snprintf(path, sizeof path, "%s/event-20260310-last.en.xml", range_dir);
+    CHECK(write_file(path, EVENT_XML));
+    snprintf(path, sizeof path, "%s/event-20260311-after.en.xml", range_dir);
+    CHECK(write_file(path, EVENT_XML));
+    snprintf(path, sizeof path, "%s/event-20260605-june.en.xml", range_dir);
+    CHECK(write_file(path, EVENT_XML));
+
+    CHECK(event_vector_create(&archive.event_vector, 4) == 1);
+    CHECK(analyze_dir(&archive, range_dir, CONTENT_EVENTS, &begin, &end) == 0);
+    CHECK(event_vector_size(archive.event_vector) == 3);
+
+    for (size_t i = 0; i < event_vector_size(archive.event_vector); i++)
+    {
+        const char *id = event_get_identifier(event_vector_at(archive.event_vector, i));
+        CHECK(strcmp(id, "event-20260115-first") == 0 ||
+              strcmp(id, "event-20260201-inside") == 0 ||
+              strcmp(id, "event-20260310-last") == 0);
+    }
+
+    event_vector_destroy(archive.event_vector);
+}
+
+static void test_news_tag_without_key_is_rejected(const char *directory)
+{
+    char path[512];
+    FileMetadata metadata = {
+        .type = CONTENT_NEWS,
+        .date = {.year = 2026, .month = 4, .day = 1},
+        .language = LANG_EN,
+        .identifier = "news-20260401-nokey",
+    };
+    NEWS *article = NULL;
+
+    snprintf(path, sizeof path, "%s/news-nokey.xhtml", directory);
+    CHECK(write_file(path,
+                     "<?xml version=\"1.0\"?>\n"
+                     "<html><tags><tag>no key</tag></tags></html>\n"));
+    /* Error path frees the XML document too (checked by sanitizer builds) */
+    CHECK(parse_news_file(path, &metadata, &article) == 3);
+    CHECK(article == NULL);
+}
+
+static void test_scan_skips_lookalike_extensions_and_prefers_english(const char *directory)
+{
+    char scan_dir[512];
+    char path[576];
+    DataArchive archive = {0};
+    const date begin = {.year = 2026, .month = 1, .day = 1};
+    const date end = {.year = 2026, .month = 12, .day = 31};
+
+    snprintf(scan_dir, sizeof scan_dir, "%s/translations", directory);
+    CHECK(make_directory(scan_dir));
+
+    /* Not an XML file, even though it starts with ".xhtml" */
+    snprintf(path, sizeof path, "%s/news-20260101-fake.en.xhtmlx", scan_dir);
+    CHECK(write_file(path, NEWS_ANA));
+
+    /* "de" sorts before "en": the English version must still win */
+    snprintf(path, sizeof path, "%s/news-20260402-multi.de.xhtml", scan_dir);
+    CHECK(write_file(path, NEWS_MATTHIAS));
+    snprintf(path, sizeof path, "%s/news-20260402-multi.en.xhtml", scan_dir);
+    CHECK(write_file(path, NEWS_ANA));
+    snprintf(path, sizeof path, "%s/news-20260402-multi.fr.xhtml", scan_dir);
+    CHECK(write_file(path, NEWS_MATTHIAS));
+
+    /* Without English, the first in name order is kept */
+    snprintf(path, sizeof path, "%s/news-20260403-noen.fr.xhtml", scan_dir);
+    CHECK(write_file(path, NEWS_MATTHIAS));
+    snprintf(path, sizeof path, "%s/news-20260403-noen.de.xhtml", scan_dir);
+    CHECK(write_file(path, NEWS_ANA));
+
+    CHECK(news_vector_create(&archive.news_vector, 4) == 1);
+    CHECK(analyze_dir(&archive, scan_dir, CONTENT_NEWS, &begin, &end) == 0);
+    CHECK(news_vector_size(archive.news_vector) == 2);
+
+    for (size_t i = 0; i < news_vector_size(archive.news_vector); i++)
+    {
+        const NEWS *article = news_vector_at(archive.news_vector, i);
+        const char *id = news_get_identifier(article);
+
+        CHECK(strcmp(id, "news-20260101-fake") != 0);
+        if (strcmp(id, "news-20260402-multi") == 0)
+        {
+            CHECK(news_get_language(article) == LANG_EN);
+            CHECK_STREQ(news_get_author(article), "Ana");
+        }
+        else
+        {
+            CHECK_STREQ(id, "news-20260403-noen");
+            CHECK(news_get_language(article) == LANG_DE);
+        }
+    }
+
+    news_vector_destroy(archive.news_vector);
+
+    /* Events follow the same rule */
+    snprintf(path, sizeof path, "%s/event-20260501-talk.de.xml", scan_dir);
+    CHECK(write_file(path, SUMMIT_XML));
+    snprintf(path, sizeof path, "%s/event-20260501-talk.en.xml", scan_dir);
+    CHECK(write_file(path, EVENT_XML));
+
+    CHECK(event_vector_create(&archive.event_vector, 4) == 1);
+    CHECK(analyze_dir(&archive, scan_dir, CONTENT_EVENTS, &begin, &end) == 0);
+    CHECK(event_vector_size(archive.event_vector) == 1);
+    CHECK(event_get_language(event_vector_at(archive.event_vector, 0)) == LANG_EN);
+    CHECK_STREQ(event_get_city(event_vector_at(archive.event_vector, 0)), "Brussels");
+    event_vector_destroy(archive.event_vector);
+}
+
 int main(void)
 {
     char directory[] = "/tmp/get_stats_integration_XXXXXX";
@@ -267,6 +394,9 @@ int main(void)
     CHECK(mkdtemp(directory) != NULL);
     test_parser_reads_event_and_news(directory);
     test_directory_scan_deduplicates_and_filters(directory);
+    test_date_range_checks_both_bounds(directory);
+    test_news_tag_without_key_is_rejected(directory);
+    test_scan_skips_lookalike_extensions_and_prefers_english(directory);
     remove_tree(directory);
     return test_summary("integration/scan_and_parse");
 }

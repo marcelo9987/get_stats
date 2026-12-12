@@ -121,10 +121,50 @@ static void test_news_vector_stores_independent_copies(void)
     CHECK(news_vector_size(NULL) == 0);
 }
 
+static void test_find_and_replace_by_identifier(void)
+{
+    EVENT_VECTOR *events = NULL;
+    NEWS_VECTOR *news = NULL;
+    EVENT *event = make_event("event-20260315-llw", "llw-2026");
+    EVENT *replacement = make_event("event-20260315-llw", "llw-2026-renamed");
+    NEWS *article = make_news("news-20260401-one", "Ana");
+    NEWS *article_replacement = make_news("news-20260401-one", "Matthias");
+    size_t index = 99;
+
+    CHECK(event_vector_create(&events, 1) == 1);
+    CHECK(event_vector_find(events, "event-20260315-llw", &index) == false);
+    CHECK(event_vector_push(events, event, false) == 1);
+    CHECK(event_vector_find(events, "event-20260315-llw", &index) == true);
+    CHECK(index == 0);
+    CHECK(event_vector_find(events, NULL, &index) == false);
+    CHECK(event_vector_replace_at(events, 1, replacement) == -1);
+    CHECK(event_vector_replace_at(events, 0, replacement) == 0);
+    CHECK(event_vector_size(events) == 1);
+    CHECK_STREQ(event_get_series(event_vector_at(events, 0)), "llw-2026-renamed");
+
+    CHECK(news_vector_create(&news, 1) == 1);
+    CHECK(news_vector_push(news, article) == 0);
+    CHECK(news_vector_find(news, "news-20260401-one", &index) == true);
+    CHECK(index == 0);
+    CHECK(news_vector_find(news, "news-missing", NULL) == false);
+    CHECK(news_vector_replace_at(news, 1, article_replacement) == 1);
+    CHECK(news_vector_replace_at(news, 0, article_replacement) == 0);
+    CHECK(news_vector_size(news) == 1);
+    CHECK_STREQ(news_get_author(news_vector_at(news, 0)), "Matthias");
+
+    event_destroy(event);
+    event_destroy(replacement);
+    news_destroy(article);
+    news_destroy(article_replacement);
+    event_vector_destroy(events);
+    news_vector_destroy(news);
+}
+
 int main(void)
 {
     test_event_vector_counts_one_identifier_once();
     test_event_vector_keeps_duplicates_when_asked();
     test_news_vector_stores_independent_copies();
+    test_find_and_replace_by_identifier();
     return test_summary("unit/vectors");
 }

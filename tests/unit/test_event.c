@@ -181,6 +181,14 @@ static void test_unset_place_is_marked(void)
     event_destroy(event);
 }
 
+static void test_missing_language_is_unknown(void)
+{
+    EVENT *event = event_create();
+
+    CHECK(event_get_language(event) == LANG_UNKNOWN);
+    event_destroy(event);
+}
+
 int main(void)
 {
     EVENT *created = event_create();
@@ -193,5 +201,6 @@ int main(void)
     test_clone_requires_mandatory_fields();
     test_print_includes_place_and_tags();
     test_unset_place_is_marked();
+    test_missing_language_is_unknown();
     return test_summary("unit/event");
 }
