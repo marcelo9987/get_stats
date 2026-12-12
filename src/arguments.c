@@ -26,6 +26,7 @@
 #include "src/arguments.h"
 
 #include <argp.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -179,8 +180,6 @@ static int parse_date(const char *arg, int *year, int *month, int *day)
 
 static error_t parse_options(const int key, char *arg,  struct argp_state *state)
 {
-    static bool groups_set = false;
-
     struct arguments *arguments = state->input;
 
     switch (key)
@@ -204,7 +203,6 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
                 argp_usage(state);
                 return -1;
             }
-            groups_set = true;
             break;
 
         case 'd':
@@ -238,8 +236,9 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
                         &arguments->begin_day
                         ) != 0)
             {
-                fprintf(stderr, "Invalid date: %s\n", arg);
-                return -1;
+                /* Prints the message and exits with an error status */
+                argp_error(state, "invalid date '%s', expected YYYY[-MM[-DD]]", arg);
+                return EINVAL;
             }
             break;
 
@@ -250,16 +249,20 @@ static error_t parse_options(const int key, char *arg,  struct argp_state *state
                    &arguments->end_day
                    ) != 0)
             {
-                fprintf(stderr, "Invalid date: %s\n", arg);
-                return -1;
+                /* Prints the message and exits with an error status */
+                argp_error(state, "invalid date '%s', expected YYYY[-MM[-DD]]", arg);
+                return EINVAL;
             }
          break;
 
         case ARGP_KEY_END:
-            if (state->arg_num > 0 || groups_set==false)
+            /* -g is mandatory: without it there is no report to print */
+            if (arguments->reporting_config == NULL ||
+                arguments->reporting_config->count == 0)
             {
-                //display help message if there are any extra arguments or if the group option was not set
-                argp_state_help(state, stdout, ARGP_HELP_STD_HELP);
+                argp_error(state, "missing mandatory option -g/--group "
+                                  "(see DIMENSIONS in -h)");
+                return EINVAL;
             }
             if (!arguments->scan_events && !arguments->scan_news)
             {
@@ -297,7 +300,11 @@ void parse_arguments(const int argc, char **argv, struct arguments *arguments)
                                .help_filter = help_filter};
 
     /* ARGP_NO_HELP: -h, --usage and -V are declared in options[] instead */
-    argp_parse(&argp, argc, argv, ARGP_NO_HELP, 0, arguments);
+    if (argp_parse(&argp, argc, argv, ARGP_NO_HELP, 0, arguments) != 0)
+    {
+        /* argp has already printed the reason */
+        exit(EXIT_FAILURE);
+    }
     if (arguments->scan_events == 0 && arguments->scan_news == 0)
     {
         arguments->scan_events = 1;
