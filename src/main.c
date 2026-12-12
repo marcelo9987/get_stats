@@ -80,16 +80,22 @@ static const char *path_separator(const char *directory)
     return length > 0 && directory[length - 1] == '/' ? "" : "/";
 }
 
+/* Whether PATH exists and is a directory. */
+static int is_directory(const char *path)
+{
+    struct stat info;
+
+    return stat(path, &info) == 0 && S_ISDIR(info.st_mode);
+}
+
 /* Whether DIRECTORY contains the fsfe.org folder of the website. */
 static int has_website_folder(const char *directory)
 {
-    char        path[PATH_MAX];
-    struct stat info;
-    const int   n = snprintf(path, sizeof path, "%s%sfsfe.org",
-                             directory, path_separator(directory));
+    char      path[PATH_MAX];
+    const int n = snprintf(path, sizeof path, "%s%sfsfe.org",
+                           directory, path_separator(directory));
 
-    return n >= 0 && (size_t) n < sizeof path &&
-           stat(path, &info) == 0 && S_ISDIR(info.st_mode);
+    return n >= 0 && (size_t) n < sizeof path && is_directory(path);
 }
 
 static int date_range_is_valid(const struct arguments *arguments)
@@ -444,14 +450,13 @@ int main(int argc, char *argv[])
             }
 
 
-            if (archive == NULL)
+            /* Most years of the default range have no folder: skip them.
+             * Any other failure stops the program, so a folder that cannot
+             * be read never gives silently incomplete statistics. */
+            if (!is_directory(buf))
             {
-                log_message(ERROR, "main", "Failed to allocate memory for DataArchive");
-                return EXIT_FAILURE;
+                continue;
             }
-
-
-            //--
 
             if (analyze_dir(archive, buf,
                             type,
@@ -464,9 +469,10 @@ int main(int argc, char *argv[])
                                 .year = arguments.end_year,
                                 .month = arguments.end_month,
                                 .day = arguments.end_day
-                            }) == -1)
+                            }) != 0)
             {
-                log_message(ERROR,"main", "CRITICAL: Could not analyze the directory\n");
+                log_message(ERROR, "main", "Could not read a content directory");
+                fprintf(stderr, "Error: could not read directory '%s'.\n", buf);
                 event_vector_destroy(archive->event_vector);
                 news_vector_destroy(archive->news_vector);
                 free(archive);
