@@ -38,4 +38,11 @@ typedef struct
 } FileMetadata;
 
 
+/**
+ * Parse every event or news file of one directory into ARCHIVE, keeping
+ * the files dated in [BEGIN, END].
+ * Files are read in name order. Translations of one item share its
+ * identifier and are stored once, as the English version when there is one.
+ * @return 0 on success, 1 if the directory cannot be read.
+ */
 int analyze_dir(DataArchive *archive, char *buff, const enum_content_type type, const date *begin, const date *end);

@@ -217,6 +217,10 @@ static int dimension_from_string(
     return -1;
 }
 
+/*
+ * Replaces the dimensions of CONFIG with those listed in INPUT. On error
+ * CONFIG is left unchanged; its news tags are never touched.
+ */
 int report_config_parse(
     ReportConfig *config,
     const char *  input
@@ -228,9 +232,6 @@ int report_config_parse(
         return -1;
     }
 
-    config->dimensions = NULL;
-    config->count      = 0;
-
     char *copy = string_duplicate(input);
 
     if (copy == NULL)
@@ -238,74 +239,70 @@ int report_config_parse(
         return -1;
     }
 
-    size_t capacity = 4;
+    size_t          capacity   = 4;
+    size_t          count      = 0;
+    GroupDimension *dimensions = malloc(capacity * sizeof(*dimensions));
 
-    config->dimensions = malloc(
-        capacity * sizeof(GroupDimension)
-    );
-
-    if (config->dimensions == NULL)
+    if (dimensions == NULL)
     {
         free(copy);
         return -1;
     }
 
-    char *token = strtok(copy, ",");
-
-    while (token != NULL)
+    for (char *token = strtok(copy, ",");
+         token != NULL;
+         token = strtok(NULL, ","))
     {
         GroupDimension dimension;
 
         if (dimension_from_string(token, &dimension) != 0)
         {
             free(copy);
-            report_config_free(config);
+            free(dimensions);
             return -1;
         }
 
         /* Avoid repeated dimensions */
-        for (size_t i = 0; i < config->count; i++)
+        for (size_t i = 0; i < count; i++)
         {
-            if (config->dimensions[i] == dimension)
+            if (dimensions[i] == dimension)
             {
                 free(copy);
-                report_config_free(config);
+                free(dimensions);
                 return -1;
             }
         }
 
-        if (config->count == capacity)
+        if (count == capacity)
         {
             capacity *= 2;
 
-            GroupDimension *tmp = realloc(
-                config->dimensions,
-                capacity * sizeof(GroupDimension)
-            );
+            GroupDimension *tmp = realloc(dimensions, capacity * sizeof(*dimensions));
 
             if (tmp == NULL)
             {
                 free(copy);
-                report_config_free(config);
+                free(dimensions);
                 return -1;
             }
 
-            config->dimensions = tmp;
+            dimensions = tmp;
         }
 
-        config->dimensions[config->count++] = dimension;
-
-        token = strtok(NULL, ",");
+        dimensions[count++] = dimension;
     }
 
     free(copy);
 
-    if (config->count == 0)
+    if (count == 0)
     {
-        report_config_free(config);
+        free(dimensions);
         return -1;
     }
 
+    free(config->dimensions);
+    config->dimensions = dimensions;
+    config->count      = count;
     return 0;
 }
 
@@ -355,19 +352,37 @@ int report_config_set_news_tags(
         char *tag = string_normalize(token);
         if (tag == NULL)
         {
-            goto error;
+            free(copy);
+            for (size_t i = 0; i < tags_count; i++)
+            {
+                free(tags[i]);
+            }
+            free(tags);
+            return -1;
         }
         if (*tag == '\0')
         {
             free(tag);
-            continue;
+            free(copy);
+            for (size_t i = 0; i < tags_count; i++)
+            {
+                free(tags[i]);
+            }
+            free(tags);
+            return -1;
         }
 
         char **new_tags = realloc(tags, (tags_count + 1) * sizeof(*tags));
         if (new_tags == NULL)
         {
             free(tag);
-            goto error;
+            free(copy);
+            for (size_t i = 0; i < tags_count; i++)
+            {
+                free(tags[i]);
+            }
+            free(tags);
+            return -1;
         }
         tags = new_tags;
         tags[tags_count++] = tag;
@@ -382,15 +397,6 @@ int report_config_set_news_tags(
     config->news_tags = tags;
     config->news_tags_count = tags_count;
     return 0;
-
-error:
-    free(copy);
-    for (size_t i = 0; i < tags_count; i++)
-    {
-        free(tags[i]);
-    }
-    free(tags);
-    return -1;
 }
 
 /* --------------------------------------------------
@@ -438,10 +444,14 @@ static size_t item_tag_count(const ReportItem *item)
                : news_get_tag_count(item->news);
 }
 
-static int is_country_code_tag(const char *tag)
+/*
+ * If VALUE, without surrounding whitespace, is two letters, stores them
+ * upper-cased in CODE ("de " -> "DE") and returns 1; otherwise returns 0.
+ */
+static int country_code_of(const char *value, char code[3])
 {
-    const char *start = tag;
-    const char *end = tag + strlen(tag);
+    const char *start = value;
+    const char *end = value + strlen(value);
 
     while (start < end && isspace((unsigned char) *start))
     {
@@ -458,11 +468,21 @@ static int is_country_code_tag(const char *tag)
         return 0;
     }
 
-    const char code[] = {
-        (char) toupper((unsigned char) start[0]),
-        (char) toupper((unsigned char) start[1]),
-        '\0'
-    };
+    code[0] = (char) toupper((unsigned char) start[0]);
+    code[1] = (char) toupper((unsigned char) start[1]);
+    code[2] = '\0';
+    return 1;
+}
+
+static int is_country_code_tag(const char *tag)
+{
+    char code[3];
+
+    if (!country_code_of(tag, code))
+    {
+        return 0;
+    }
+
     char *country_name = decode_country_name(code);
 
     if (country_name == NULL)
@@ -477,6 +497,7 @@ static int is_country_code_tag(const char *tag)
     free(country_name);
     return is_country;
 }
+
 static int is_allowed_tag(const ReportConfig *config, const char *tag)
 {
     if (config->news_tags_count == 0)
@@ -631,9 +652,12 @@ static char *item_dimension_value(
         return string_duplicate(fallback);
     }
 
-    if (dimension == GROUP_COUNTRY && strlen(raw) == 2)
+    char code[3];
+
+    /* Two-letter values are ISO codes ("de", " DE"); full names are kept */
+    if (dimension == GROUP_COUNTRY && country_code_of(raw, code))
     {
-        return decode_country_name(raw);
+        return decode_country_name(code);
     }
 
     char *value = string_normalize(raw);

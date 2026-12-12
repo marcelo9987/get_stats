@@ -245,14 +245,17 @@ NEWS *news_clone(const NEWS *source)
         return NULL;
     }
 
-    copy->language = malloc(sizeof(*copy->language));
-    if (copy->language == NULL)
+    if (source->language != NULL)
     {
-        news_destroy(copy);
-        return NULL;
-    }
+        copy->language = malloc(sizeof(*copy->language));
+        if (copy->language == NULL)
+        {
+            news_destroy(copy);
+            return NULL;
+        }
 
-    *copy->language = *source->language;
+        *copy->language = *source->language;
+    }
 
     copy-> identifier = duplicate_string(source->identifier);
     if (source->identifier != NULL && copy->identifier == NULL)
@@ -489,8 +492,8 @@ int news_print(const NEWS *news, FILE *output)
     fprintf(output, "Identifier: %s\n", news->identifier);
     fprintf(output, "Date: %04d-%02d-%02d\n",
             news->date->year, news->date->month, news->date->day);
-    fprintf(output, "Author: %s\n", news->author);
-    fprintf(output, "Language: %s\n", language_name(*news->language));
+    fprintf(output, "Author: %s\n", news->author != NULL ? news->author : "(unset)");
+    fprintf(output, "Language: %s\n", language_name(news_get_language(news)));
     /*fprintf(output, "Translators:");
 
     for (size_t i = 0; i < news->translators_count; i++)

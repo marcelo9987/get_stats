@@ -35,5 +35,15 @@ size_t news_vector_size(const NEWS_VECTOR *vector);
 int news_vector_push(NEWS_VECTOR *vector, const NEWS *news);
 /** True if a news item with the same identifier is already stored. */
 bool news_vector_contains(const NEWS_VECTOR *vector, const char *identifier);
+/**
+ * Looks up the news item with IDENTIFIER. When found, stores its position
+ * in *INDEX (if INDEX is not NULL) and returns true.
+ */
+bool news_vector_find(const NEWS_VECTOR *vector, const char *identifier, size_t *index);
+/**
+ * Replaces the item at INDEX with a copy of NEWS.
+ * @return 0 on success, 1 on error (the stored item is then unchanged).
+ */
+int news_vector_replace_at(NEWS_VECTOR *vector, size_t index, const NEWS *news);
 const NEWS *news_vector_at(const NEWS_VECTOR *vector, size_t index);
 NEWS *news_vector_clone_at(const NEWS_VECTOR *vector, size_t index);

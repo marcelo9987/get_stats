@@ -424,7 +424,7 @@ const char *event_get_city(const EVENT *event)
 
 const Language event_get_language(const EVENT *event)
 {
-    if (event == NULL)
+    if (event == NULL || event->language == NULL)
     {
         return LANG_UNKNOWN;
     }

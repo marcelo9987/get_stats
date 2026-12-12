@@ -135,15 +135,9 @@ int event_vector_push(EVENT_VECTOR *vector, const EVENT *event, bool deduplicate
         return -1;
     }
 
-    if (deduplicate)
+    if (deduplicate && event_vector_find(vector, event_get_identifier(event), NULL))
     {
-        for (size_t i = 0; i < vector->size; i++)
-        {
-            if (event_get_identifier(event) != NULL && strcmp(event_get_identifier(event), event_get_identifier(vector->data[i])) == 0)
-            {
-                return 0;
-            }
-        }
+        return 0;
     }
 
     EVENT *copy = event_clone(event);

@@ -236,6 +236,7 @@ int parse_news_file(const char *filename, FileMetadata *metadata, NEWS **news)
                     {
                         fprintf(stderr, "Failed to process tags for news: %s\n", filename);
                         news_destroy(dest);
+                        xmlFreeDoc(filePointer);
                         return 3;
                     }
                 }
