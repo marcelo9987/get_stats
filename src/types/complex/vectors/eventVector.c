@@ -128,6 +128,46 @@ size_t event_vector_size(const EVENT_VECTOR *vector)
     return vector->size;
 }
 
+bool event_vector_find(const EVENT_VECTOR *vector, const char *identifier, size_t *index)
+{
+    if (vector == NULL || identifier == NULL)
+    {
+        return false;
+    }
+
+    for (size_t i = 0; i < vector->size; i++)
+    {
+        const char *stored = event_get_identifier(vector->data[i]);
+        if (stored != NULL && strcmp(stored, identifier) == 0)
+        {
+            if (index != NULL)
+            {
+                *index = i;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+int event_vector_replace_at(EVENT_VECTOR *vector, size_t index, const EVENT *event)
+{
+    if (vector == NULL || event == NULL || index >= vector->size)
+    {
+        return -1;
+    }
+
+    EVENT *copy = event_clone(event);
+    if (copy == NULL)
+    {
+        return -1;
+    }
+
+    event_destroy(vector->data[index]);
+    vector->data[index] = copy;
+    return 0;
+}
+
 int event_vector_push(EVENT_VECTOR *vector, const EVENT *event, bool deduplicate)
 {
     if (vector == NULL || event == NULL)
