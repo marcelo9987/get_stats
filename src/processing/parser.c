@@ -45,7 +45,8 @@ static int process_tags(void *thing, xmlDocPtr filePointer, xmlNodePtr currentAt
             if (key == NULL)
             {
                 char message[FILENAME_MAX + 100];
-                snprintf((char *)message, sizeof message, "Tag key is NULL in file: %s", filePointer->name);
+                snprintf((char *)message, sizeof message, "Tag key is NULL in file: %s",
+                         filePointer->URL != NULL ? (const char *) filePointer->URL : "(unknown)");
                 log_message(WARNING, "parser", message);
                 // fprintf(stderr, "Tag key is NULL\n");
                 return 0;

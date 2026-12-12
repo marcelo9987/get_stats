@@ -27,6 +27,7 @@
 
 #include <argp.h>
 #include <errno.h>
+#include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
 
@@ -138,42 +139,86 @@ static char *help_filter(const int key, const char *text, void *input)
 }
 
 /**
+ * Read the decimal number at *TEXT, of 1 to MAX_DIGITS digits, and move
+ * *TEXT past it. No sign or spaces are accepted.
+ * @return the number, or -1 if there is none or it is too long.
+ */
+static int read_number(const char **text, const int max_digits)
+{
+    int value = 0;
+    int digits = 0;
+
+    while (isdigit((unsigned char) **text))
+    {
+        if (++digits > max_digits)
+        {
+            return -1;
+        }
+        value = value * 10 + (**text - '0');
+        (*text)++;
+    }
+    return digits > 0 ? value : -1;
+}
+
+/* Days of MONTH (1-12) in YEAR, leap years included. */
+static int days_in_month(const int year, const int month)
+{
+    static const int days[] = {31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31};
+    const int leap = (year % 4 == 0 && year % 100 != 0) || year % 400 == 0;
+
+    return month == 2 && leap ? 29 : days[month - 1];
+}
+
+/**
+ * Parse a date given as YYYY, YYYY-MM or YYYY-MM-DD. The whole text must
+ * be the date, and the date must exist (2025-02-31 does not).
  *
- * @param arg String with the date information. Format YYYY-MM(-DD)? is expected,
- * @param year
- * @param month
- * @param day
- * @return 0 on success, -1 on error
+ * @param arg   the text of the option
+ * @param year  set to the year (1-9999)
+ * @param month set to the month, or 0 when not given
+ * @param day   set to the day, or 0 when not given
+ * @return 0 on success, -1 on error, leaving the outputs unchanged
  */
 static int parse_date(const char *arg, int *year, int *month, int *day)
 {
-    char extra;
+    const char *text = arg;
+    int parsed_month = 0;
+    int parsed_day = 0;
 
-    *month = 0;
-    *day = 0;
-
-    const int i_num_read_dates = sscanf(arg, "%d-%d-%d%c", year, month, day, &extra);
-
-    if (i_num_read_dates == 0 || i_num_read_dates == 4)
+    const int parsed_year = read_number(&text, 4);
+    if (parsed_year < 1)
     {
         return -1;
     }
 
-    if (*year < 1)
+    if (*text == '-')
+    {
+        text++;
+        parsed_month = read_number(&text, 2);
+        if (parsed_month < 1 || parsed_month > 12)
+        {
+            return -1;
+        }
+
+        if (*text == '-')
+        {
+            text++;
+            parsed_day = read_number(&text, 2);
+            if (parsed_day < 1 || parsed_day > days_in_month(parsed_year, parsed_month))
+            {
+                return -1;
+            }
+        }
+    }
+
+    if (*text != '\0')
     {
         return -1;
     }
 
-    if (i_num_read_dates >= 2 && (*month < 1 || *month > 12))
-    {
-        return -1;
-    }
-
-    if (i_num_read_dates == 3 && (*day < 1 || *day > 31))
-    {
-        return -1;
-    }
-
+    *year = parsed_year;
+    *month = parsed_month;
+    *day = parsed_day;
     return 0;
 }
 

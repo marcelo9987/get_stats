@@ -98,6 +98,23 @@ static int has_website_folder(const char *directory)
     return n >= 0 && (size_t) n < sizeof path && is_directory(path);
 }
 
+/* Write YEAR[-MONTH[-DAY]] to BUFFER, leaving out the fields at 0. */
+static void format_date(char *buffer, const size_t size, const int year, const int month, const int day)
+{
+    if (month == 0)
+    {
+        snprintf(buffer, size, "%04d", year);
+    }
+    else if (day == 0)
+    {
+        snprintf(buffer, size, "%04d-%02d", year, month);
+    }
+    else
+    {
+        snprintf(buffer, size, "%04d-%02d-%02d", year, month, day);
+    }
+}
+
 static int date_range_is_valid(const struct arguments *arguments)
 {
     if (arguments->end_year < arguments->begin_year)
@@ -363,12 +380,17 @@ int main(int argc, char *argv[])
     }
     else
     {
-        fprintf(stdout, "Found fsfe.org folder in '%s'.\n", arguments.directory);
+        /* Only to the log: stdout holds the report alone */
         log_message(INFO, "main", "Found fsfe.org folder in the requested directory");
     }
 
     if (!date_range_is_valid(&arguments))
     {
+        char begin[16];
+        char end[16];
+        format_date(begin, sizeof begin, arguments.begin_year, arguments.begin_month, arguments.begin_day);
+        format_date(end, sizeof end, arguments.end_year, arguments.end_month, arguments.end_day);
+        fprintf(stderr, "Error: the end date (%s) is before the begin date (%s).\n", end, begin);
         log_message(ERROR, "main", "End date must not be before begin date");
         report_config_free(arguments.reporting_config);
         return EXIT_FAILURE;

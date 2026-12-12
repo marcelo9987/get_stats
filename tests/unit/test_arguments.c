@@ -115,11 +115,59 @@ static void test_repeated_group_option_keeps_the_last(void)
     report_config_free(&config);
 }
 
+static void test_date_options_in_any_order(void)
+{
+    char arg0[] = "get_stats";
+    char arg1[] = "-e";
+    char arg2[] = "2027";
+    char arg3[] = "-b";
+    char arg4[] = "2012";
+    char arg5[] = "-g";
+    char arg6[] = "year";
+    char *argv[] = {arg0, arg1, arg2, arg3, arg4, arg5, arg6};
+    ReportConfig config = {0};
+    struct arguments arguments = {.reporting_config = &config};
+
+    parse_arguments(7, argv, &arguments);
+
+    CHECK(arguments.begin_year == 2012);
+    CHECK(arguments.end_year == 2027);
+
+    report_config_free(&config);
+}
+
+static void test_leap_day_and_short_month_and_day(void)
+{
+    char arg0[] = "get_stats";
+    char arg1[] = "-b";
+    char arg2[] = "2024-02-29";
+    char arg3[] = "-e";
+    char arg4[] = "2025-3-7";
+    char arg5[] = "-g";
+    char arg6[] = "year";
+    char *argv[] = {arg0, arg1, arg2, arg3, arg4, arg5, arg6};
+    ReportConfig config = {0};
+    struct arguments arguments = {.reporting_config = &config};
+
+    parse_arguments(7, argv, &arguments);
+
+    CHECK(arguments.begin_year == 2024);
+    CHECK(arguments.begin_month == 2);
+    CHECK(arguments.begin_day == 29);
+    CHECK(arguments.end_year == 2025);
+    CHECK(arguments.end_month == 3);
+    CHECK(arguments.end_day == 7);
+
+    report_config_free(&config);
+}
+
 int main(void)
 {
     test_explicit_event_scan_and_grouping();
     test_news_and_verbose_and_year_month();
     test_default_scans_events_and_news();
     test_repeated_group_option_keeps_the_last();
+    test_date_options_in_any_order();
+    test_leap_day_and_short_month_and_day();
     return test_summary("unit/arguments");
 }
