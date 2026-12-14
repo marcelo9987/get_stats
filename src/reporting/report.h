@@ -59,6 +59,13 @@ typedef struct GroupNode {
     char *name;
 
     /*
+     * Non-zero for the group of items without a value for this level's
+     * dimension ("no series", "untagged", ...). Kept apart from any real
+     * value with the same name, and sorted after the real values.
+     */
+    int is_missing;
+
+    /*
      * events_count:   distinct counting units in this group. An edition
      *                 of a grouped series (e.g. "sfscon-2026") is one
      *                 unit; any other event or news item is its own unit.
@@ -90,12 +97,28 @@ int report_config_set_news_tags(
 
 void report_config_free(ReportConfig *config);
 
+/* Dimensions
+ *
+ * Iterates the dimension names report_config_parse accepts, in the order
+ * they are documented: returns the name at INDEX and stores its value in
+ * *DIMENSION (when not NULL), or returns NULL past the last one.
+ *   const char *name;
+ *   for (size_t i = 0; (name = report_dimension_name(i, NULL)); i++) ...
+ */
+const char *report_dimension_name(size_t index, GroupDimension *dimension);
+
+/* Whether items of the given content type have DIMENSION at all. */
+int report_dimension_supported(GroupDimension dimension, ReportKind kind);
+
 /* Tree construction
  *
  * Values are trimmed and compared case-insensitively, so "Germany " and
- * "germany" share one group. Missing values go to "unknown" ("untagged"
- * for items without tags). Children are sorted alphabetically, with
- * "unknown"/"untagged" last, so output does not depend on input order.
+ * "germany" share one group. Missing or blank values go to a group named
+ * after the dimension: "no year", "no series", "no country", "no city",
+ * "no author", "no language", and "untagged" for items without tags.
+ * Those groups have is_missing set. Children are sorted alphabetically,
+ * with the missing-value groups last, so output does not depend on
+ * input order.
  *
  * Dimensions that do not exist for a content type are skipped for it, so
  * one configuration can be used for both reports:

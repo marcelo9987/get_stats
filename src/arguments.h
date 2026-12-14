@@ -30,7 +30,7 @@
  */
 struct arguments
 {
-    char *directory;
+    const char *directory;
     int begin_year,begin_month,begin_day;
     int end_year, end_month, end_day;
     int scan_news, scan_events;

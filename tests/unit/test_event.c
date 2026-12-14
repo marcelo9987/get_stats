@@ -121,12 +121,15 @@ static void test_clone_requires_mandatory_fields(void)
 
     event_set_date(event, &when);
     event_set_language(event, &english);
-    event_set_identifier(event, "event-20260601-summit");
     CHECK(event_clone(event) == NULL);
 
-    event_set_series(event, "summit-2026");
+    /* Series, country and city are optional (old event files lack them) */
+    event_set_identifier(event, "event-20260601-summit");
     EVENT *copy = event_clone(event);
     CHECK(copy != NULL);
+    CHECK(event_get_series(copy) == NULL);
+    CHECK(event_get_country(copy) == NULL);
+    CHECK(event_get_city(copy) == NULL);
 
     event_destroy(copy);
     event_destroy(event);
@@ -178,6 +181,14 @@ static void test_unset_place_is_marked(void)
     event_destroy(event);
 }
 
+static void test_missing_language_is_unknown(void)
+{
+    EVENT *event = event_create();
+
+    CHECK(event_get_language(event) == LANG_UNKNOWN);
+    event_destroy(event);
+}
+
 int main(void)
 {
     EVENT *created = event_create();
@@ -190,5 +201,6 @@ int main(void)
     test_clone_requires_mandatory_fields();
     test_print_includes_place_and_tags();
     test_unset_place_is_marked();
+    test_missing_language_is_unknown();
     return test_summary("unit/event");
 }

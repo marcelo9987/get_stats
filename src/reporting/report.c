@@ -55,8 +55,26 @@ static const DimensionOption available_dimensions[] = {
 #define DIMENSION_COUNT \
     (sizeof(available_dimensions) / sizeof(available_dimensions[0]))
 
-#define UNKNOWN_VALUE  "unknown"
-#define UNTAGGED_VALUE "untagged"
+/*
+ * Group for items that lack a value for a dimension (e.g. old event
+ * files without <series>). Each dimension has its own name, so the
+ * missing group says which field was missing at every level.
+ */
+static const char *missing_value_label(GroupDimension dimension)
+{
+    switch (dimension)
+    {
+        case GROUP_YEAR:     return "no year";
+        case GROUP_SERIES:   return "no series";
+        case GROUP_TAG:      return "untagged";
+        case GROUP_COUNTRY:  return "no country";
+        case GROUP_CITY:     return "no city";
+        case GROUP_AUTHOR:   return "no author";
+        case GROUP_LANGUAGE: return "no language";
+    }
+
+    return "unknown";
+}
 
 /* --------------------------------------------------
  * String utilities
@@ -140,6 +158,48 @@ static int string_casecmp(const char *a, const char *b)
  * Configuration
  * -------------------------------------------------- */
 
+const char *report_dimension_name(
+    size_t          index,
+    GroupDimension *dimension
+)
+{
+    if (index >= DIMENSION_COUNT)
+    {
+        return NULL;
+    }
+
+    if (dimension != NULL)
+    {
+        *dimension = available_dimensions[index].dimension;
+    }
+
+    return available_dimensions[index].name;
+}
+
+int report_dimension_supported(
+    GroupDimension dimension,
+    ReportKind     kind
+)
+{
+    switch (dimension)
+    {
+        case GROUP_YEAR:
+        case GROUP_TAG:
+        case GROUP_LANGUAGE:
+            return 1;
+
+        case GROUP_SERIES:
+        case GROUP_COUNTRY:
+        case GROUP_CITY:
+            return kind == REPORT_EVENTS;
+
+        case GROUP_AUTHOR:
+            return kind == REPORT_NEWS;
+    }
+
+    return 0;
+}
+
 static int dimension_from_string(
     const char *    name,
     GroupDimension *dimension
@@ -157,6 +217,10 @@ static int dimension_from_string(
     return -1;
 }
 
+/*
+ * Replaces the dimensions of CONFIG with those listed in INPUT. On error
+ * CONFIG is left unchanged; its news tags are never touched.
+ */
 int report_config_parse(
     ReportConfig *config,
     const char *  input
@@ -168,9 +232,6 @@ int report_config_parse(
         return -1;
     }
 
-    config->dimensions = NULL;
-    config->count      = 0;
-
     char *copy = string_duplicate(input);
 
     if (copy == NULL)
@@ -178,74 +239,70 @@ int report_config_parse(
         return -1;
     }
 
-    size_t capacity = 4;
+    size_t          capacity   = 4;
+    size_t          count      = 0;
+    GroupDimension *dimensions = malloc(capacity * sizeof(*dimensions));
 
-    config->dimensions = malloc(
-        capacity * sizeof(GroupDimension)
-    );
-
-    if (config->dimensions == NULL)
+    if (dimensions == NULL)
     {
         free(copy);
         return -1;
     }
 
-    char *token = strtok(copy, ",");
-
-    while (token != NULL)
+    for (char *token = strtok(copy, ",");
+         token != NULL;
+         token = strtok(NULL, ","))
     {
         GroupDimension dimension;
 
         if (dimension_from_string(token, &dimension) != 0)
         {
             free(copy);
-            report_config_free(config);
+            free(dimensions);
             return -1;
         }
 
         /* Avoid repeated dimensions */
-        for (size_t i = 0; i < config->count; i++)
+        for (size_t i = 0; i < count; i++)
         {
-            if (config->dimensions[i] == dimension)
+            if (dimensions[i] == dimension)
             {
                 free(copy);
-                report_config_free(config);
+                free(dimensions);
                 return -1;
             }
         }
 
-        if (config->count == capacity)
+        if (count == capacity)
         {
             capacity *= 2;
 
-            GroupDimension *tmp = realloc(
-                config->dimensions,
-                capacity * sizeof(GroupDimension)
-            );
+            GroupDimension *tmp = realloc(dimensions, capacity * sizeof(*dimensions));
 
             if (tmp == NULL)
             {
                 free(copy);
-                report_config_free(config);
+                free(dimensions);
                 return -1;
             }
 
-            config->dimensions = tmp;
+            dimensions = tmp;
         }
 
-        config->dimensions[config->count++] = dimension;
-
-        token = strtok(NULL, ",");
+        dimensions[count++] = dimension;
     }
 
     free(copy);
 
-    if (config->count == 0)
+    if (count == 0)
     {
-        report_config_free(config);
+        free(dimensions);
         return -1;
     }
 
+    free(config->dimensions);
+    config->dimensions = dimensions;
+    config->count      = count;
     return 0;
 }
 
@@ -295,19 +352,37 @@ int report_config_set_news_tags(
         char *tag = string_normalize(token);
         if (tag == NULL)
         {
-            goto error;
+            free(copy);
+            for (size_t i = 0; i < tags_count; i++)
+            {
+                free(tags[i]);
+            }
+            free(tags);
+            return -1;
         }
         if (*tag == '\0')
         {
             free(tag);
-            continue;
+            free(copy);
+            for (size_t i = 0; i < tags_count; i++)
+            {
+                free(tags[i]);
+            }
+            free(tags);
+            return -1;
         }
 
         char **new_tags = realloc(tags, (tags_count + 1) * sizeof(*tags));
         if (new_tags == NULL)
         {
             free(tag);
-            goto error;
+            free(copy);
+            for (size_t i = 0; i < tags_count; i++)
+            {
+                free(tags[i]);
+            }
+            free(tags);
+            return -1;
         }
         tags = new_tags;
         tags[tags_count++] = tag;
@@ -322,15 +397,6 @@ int report_config_set_news_tags(
     config->news_tags = tags;
     config->news_tags_count = tags_count;
     return 0;
-
-error:
-    free(copy);
-    for (size_t i = 0; i < tags_count; i++)
-    {
-        free(tags[i]);
-    }
-    free(tags);
-    return -1;
 }
 
 /* --------------------------------------------------
@@ -365,23 +431,10 @@ static int item_has_dimension(
     GroupDimension    dimension
 )
 {
-    switch (dimension)
-    {
-        case GROUP_YEAR:
-        case GROUP_TAG:
-        case GROUP_LANGUAGE:
-            return 1;
-
-        case GROUP_SERIES:
-        case GROUP_COUNTRY:
-        case GROUP_CITY:
-            return item->kind == ITEM_EVENT;
-
-        case GROUP_AUTHOR:
-            return item->kind == ITEM_NEWS;
-    }
-
-    return 0;
+    return report_dimension_supported(
+        dimension,
+        item->kind == ITEM_EVENT ? REPORT_EVENTS : REPORT_NEWS
+    );
 }
 
 static size_t item_tag_count(const ReportItem *item)
@@ -391,10 +444,14 @@ static size_t item_tag_count(const ReportItem *item)
                : news_get_tag_count(item->news);
 }
 
-static int is_country_code_tag(const char *tag)
+/*
+ * If VALUE, without surrounding whitespace, is two letters, stores them
+ * upper-cased in CODE ("de " -> "DE") and returns 1; otherwise returns 0.
+ */
+static int country_code_of(const char *value, char code[3])
 {
-    const char *start = tag;
-    const char *end = tag + strlen(tag);
+    const char *start = value;
+    const char *end = value + strlen(value);
 
     while (start < end && isspace((unsigned char) *start))
     {
@@ -411,11 +468,21 @@ static int is_country_code_tag(const char *tag)
         return 0;
     }
 
-    const char code[] = {
-        (char) toupper((unsigned char) start[0]),
-        (char) toupper((unsigned char) start[1]),
-        '\0'
-    };
+    code[0] = (char) toupper((unsigned char) start[0]);
+    code[1] = (char) toupper((unsigned char) start[1]);
+    code[2] = '\0';
+    return 1;
+}
+
+static int is_country_code_tag(const char *tag)
+{
+    char code[3];
+
+    if (!country_code_of(tag, code))
+    {
+        return 0;
+    }
+
     char *country_name = decode_country_name(code);
 
     if (country_name == NULL)
@@ -430,6 +497,7 @@ static int is_country_code_tag(const char *tag)
     free(country_name);
     return is_country;
 }
+
 static int is_allowed_tag(const ReportConfig *config, const char *tag)
 {
     if (config->news_tags_count == 0)
@@ -559,29 +627,37 @@ static const char *item_dimension_raw_value(
 
 /*
  * Returns a newly allocated, normalized value for the given dimension.
- * Missing or blank values become "unknown" ("untagged" for tags).
+ * Missing or blank values become the dimension's missing-value label
+ * ("no series", "no country", "untagged", ...) and set *IS_MISSING.
  * Returns NULL only on allocation failure.
  */
 static char *item_dimension_value(
     const ReportItem *item,
     const ReportConfig *config,
     GroupDimension    dimension,
-    size_t            index
+    size_t            index,
+    int *             is_missing
 )
 {
     char        buffer[32];
     const char *raw = item_dimension_raw_value(
         item, config, dimension, index, buffer, sizeof(buffer));
-    const char *fallback = dimension == GROUP_TAG ? UNTAGGED_VALUE : UNKNOWN_VALUE;
+    const char *fallback = missing_value_label(dimension);
+
+    *is_missing = 0;
 
     if (raw == NULL)
     {
+        *is_missing = 1;
         return string_duplicate(fallback);
     }
 
-    if (dimension == GROUP_COUNTRY && strlen(raw) == 2)
+    char code[3];
+
+    /* Two-letter values are ISO codes ("de", " DE"); full names are kept */
+    if (dimension == GROUP_COUNTRY && country_code_of(raw, code))
     {
-        return decode_country_name(raw);
+        return decode_country_name(code);
     }
 
     char *value = string_normalize(raw);
@@ -589,6 +665,7 @@ static char *item_dimension_value(
     if (value != NULL && *value == '\0')
     {
         free(value);
+        *is_missing = 1;
         return string_duplicate(fallback);
     }
 
@@ -652,7 +729,7 @@ static int item_unit_key(
  * Tree management
  * -------------------------------------------------- */
 
-static GroupNode *group_create(const char *name)
+static GroupNode *group_create(const char *name, int is_missing)
 {
     GroupNode *node = calloc(1, sizeof(GroupNode));
 
@@ -669,17 +746,24 @@ static GroupNode *group_create(const char *name)
         return NULL;
     }
 
+    node->is_missing = is_missing;
     return node;
 }
 
+/*
+ * A missing-value group never matches a real value, even one spelled
+ * like its label (e.g. a city actually called "no city").
+ */
 static GroupNode *group_find_child(
     GroupNode * parent,
-    const char *name
+    const char *name,
+    int         is_missing
 )
 {
     for (size_t i = 0; i < parent->children_count; i++)
     {
-        if (string_casecmp(parent->children[i]->name, name) == 0)
+        if (parent->children[i]->is_missing == is_missing &&
+            string_casecmp(parent->children[i]->name, name) == 0)
         {
             return parent->children[i];
         }
@@ -836,7 +920,8 @@ static int insert_item(
 
     for (size_t i = 0; i < values_count; i++)
     {
-        char *value = item_dimension_value(item, config, dimension, i);
+        int   is_missing;
+        char *value = item_dimension_value(item, config, dimension, i, &is_missing);
 
         if (value == NULL)
         {
@@ -853,7 +938,9 @@ static int insert_item(
 
         for (size_t j = 0; j < i && !duplicate; j++)
         {
-            char *previous = item_dimension_value(item, config, dimension, j);
+            int   previous_missing;
+            char *previous = item_dimension_value(
+                item, config, dimension, j, &previous_missing);
 
             if (previous == NULL)
             {
@@ -861,7 +948,8 @@ static int insert_item(
                 return -1;
             }
 
-            duplicate = string_casecmp(value, previous) == 0;
+            duplicate = previous_missing == is_missing &&
+                        string_casecmp(value, previous) == 0;
             free(previous);
         }
 
@@ -871,11 +959,11 @@ static int insert_item(
             continue;
         }
 
-        GroupNode *child = group_find_child(node, value);
+        GroupNode *child = group_find_child(node, value, is_missing);
 
         if (child == NULL)
         {
-            child = group_create(value);
+            child = group_create(value, is_missing);
 
             if (child == NULL)
             {
@@ -917,24 +1005,15 @@ static int insert_item(
  * Deterministic ordering
  * -------------------------------------------------- */
 
-static int is_placeholder(const char *name)
-{
-    return strcmp(name, UNKNOWN_VALUE) == 0 ||
-           strcmp(name, UNTAGGED_VALUE) == 0;
-}
-
 static int group_compare(const void *a, const void *b)
 {
     const GroupNode *left  = *(const GroupNode *const *) a;
     const GroupNode *right = *(const GroupNode *const *) b;
 
-    /* Placeholders ("unknown", "untagged") always go last */
-    const int left_placeholder  = is_placeholder(left->name);
-    const int right_placeholder = is_placeholder(right->name);
-
-    if (left_placeholder != right_placeholder)
+    /* Missing-value groups ("no series", "untagged", ...) always go last */
+    if (left->is_missing != right->is_missing)
     {
-        return left_placeholder - right_placeholder;
+        return left->is_missing - right->is_missing;
     }
 
     const int cmp = string_casecmp(left->name, right->name);
@@ -982,7 +1061,7 @@ static GroupNode *report_build_items(
         return NULL;
     }
 
-    GroupNode *root = group_create("ROOT");
+    GroupNode *root = group_create("ROOT", 0);
 
     if (root == NULL)
     {

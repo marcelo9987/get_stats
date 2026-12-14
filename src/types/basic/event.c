@@ -177,9 +177,9 @@ EVENT *event_clone(const EVENT *source)
         return NULL;
     }
 
-    if (source->date == NULL || source->language == NULL || source->series == NULL || source->identifier == NULL)
+    if (source->date == NULL || source->language == NULL || source->identifier == NULL)
     {
-        log_message(ERROR,"parser", "event_clone: source event has NULL fields (date, language, series, or identifier)");
+        log_message(ERROR,"parser", "event_clone: source event has NULL fields (date, language, or identifier)");
         event_destroy(copy);
         return NULL;
     }
@@ -424,7 +424,7 @@ const char *event_get_city(const EVENT *event)
 
 const Language event_get_language(const EVENT *event)
 {
-    if (event == NULL)
+    if (event == NULL || event->language == NULL)
     {
         return LANG_UNKNOWN;
     }

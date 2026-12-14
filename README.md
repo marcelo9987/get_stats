@@ -42,14 +42,16 @@ cmake --build build --target get_stats
 ## Usage
 
 To use it, just give it execution rights by using the command ```chmod +x get_stats```
-and then run it with your options. By default, -d \<DIR\> and -g dimension1... are needed and if not -E and/or -N are detected, both news and events are printed.
+and then run it with your options. -g dimension1... is needed, and if not -E and/or -N are detected, both news and events are printed.
 
 ### Options
--d : where is the .../fsfe-website/ dir located (note that it MUST end with / )
+-d DIR: the fsfe-website folder, the one containing `fsfe.org/` (default: the current directory; the trailing / is optional)
 
--b yyyy-mm-dd: date to start counting
+-b yyyy-mm-dd: date to start counting (default: 1985-01-01)
 
--e yyyy-mm-dd: date to stop counting
+-e yyyy-mm-dd: date to stop counting (default: December 31st of next year, taken from the system clock)
+
+`START_*`/`END_*` values in `config.ini` replace these defaults; `-b`/`-e` override both.
 
 -E : Scan events
 
@@ -64,6 +66,11 @@ note: for scanning both, you can use -E -N or -EN
 Dimensions that a content type does not have are skipped for it, so `-g year,series,tag,author`
 groups events by year/series/tag and news by year/tag/author. Translations of the same news item
 or event are counted once.
+
+Items that lack a value for a dimension (e.g. old event files without `<series>`, `<country>` or
+`<city>`) are still counted, in a group named after the missing field: `no year`, `no series`,
+`no country`, `no city`, `no author`, and `untagged` for items without tags. These groups are
+listed last at each level. News without an author are counted under `FSFE Team`.
 
 `config.ini` may optionally define `NEWS_TAGS` as a comma-separated allowlist, for example:
 
@@ -105,7 +112,8 @@ counted individually; if it is not a valid `<serieset>` XML document, the progra
 
 -V: Check the program version
 
-The tool NEEDS the -g and -d flags to function and will refuse to run if not provided.
+The tool NEEDS the -g flag to function and will refuse to run without it. It also refuses to run if the
+-d folder (by default the current directory) has no `fsfe.org/` folder inside.
 
 ## Contributing
 All issues, suggestions and upgrades are welcome. The moderation rules are the same as FSFE's [code of conduct](https://fsfe.org/about/codeofconduct).

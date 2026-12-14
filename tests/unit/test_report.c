@@ -101,6 +101,100 @@ static void test_config_parse(void)
     report_config_free(&config);
 }
 
+static void test_dimension_list_matches_parser(void)
+{
+    const char *name;
+    GroupDimension dimension;
+    size_t count = 0;
+
+    /* Every listed name is accepted by the parser as that dimension */
+    for (size_t i = 0; (name = report_dimension_name(i, &dimension)) != NULL; i++)
+    {
+        ReportConfig config = {0};
+
+        CHECK(report_config_parse(&config, name) == 0);
+        CHECK(config.count == 1);
+        CHECK(config.dimensions[0] == dimension);
+        report_config_free(&config);
+        count++;
+    }
+
+    CHECK(count == 6);
+    CHECK_STREQ(report_dimension_name(0, NULL), "year");
+    CHECK(report_dimension_name(count, &dimension) == NULL);
+
+    CHECK(report_dimension_supported(GROUP_YEAR, REPORT_EVENTS));
+    CHECK(report_dimension_supported(GROUP_YEAR, REPORT_NEWS));
+    CHECK(report_dimension_supported(GROUP_SERIES, REPORT_EVENTS));
+    CHECK(!report_dimension_supported(GROUP_SERIES, REPORT_NEWS));
+    CHECK(report_dimension_supported(GROUP_AUTHOR, REPORT_NEWS));
+    CHECK(!report_dimension_supported(GROUP_AUTHOR, REPORT_EVENTS));
+}
+
+static void test_missing_fields_get_their_own_group(void)
+{
+    ReportConfig config = {0};
+    /* An old event file without <series>, <country> or <city> */
+    EVENT *old = make_event(1, 1, "event-old", NULL, NULL, NULL);
+    EVENT *current = make_event(1, 2, "event-new", "sfscon-2026", "Italy", "Bolzano");
+    const EVENT *events[2] = {old, current};
+    GroupNode *root;
+    GroupNode *no_series;
+
+    CHECK(report_config_parse(&config, "series,country,city") == 0);
+    root = report_build(events, 2, &config);
+    CHECK(root != NULL && root->children_count == 2);
+
+    /* The missing group is named after the field and sorted last */
+    CHECK_STREQ(root->children[0]->name, "sfscon-2026");
+    CHECK_STREQ(root->children[1]->name, "no series");
+
+    no_series = find_child(root, "no series");
+    CHECK(no_series != NULL && no_series->events_count == 1);
+    CHECK(no_series != NULL && no_series->is_missing);
+    CHECK(!root->children[0]->is_missing);
+    CHECK(find_child(no_series, "no country") != NULL);
+    CHECK(find_child(find_child(no_series, "no country"), "no city") != NULL);
+    CHECK(find_child(find_child(find_child(root, "sfscon-2026"), "Italy"), "Bolzano") != NULL);
+
+    report_free(root);
+    report_config_free(&config);
+    event_destroy(old);
+    event_destroy(current);
+}
+
+static void test_real_value_named_like_a_missing_group(void)
+{
+    ReportConfig config = {0};
+    EVENT *named = make_event(1, 1, "event-named", NULL, NULL, "no city");
+    EVENT *missing = make_event(1, 2, "event-missing", NULL, NULL, NULL);
+    EVENT *zurich = make_event(1, 3, "event-zurich", NULL, NULL, "Zurich");
+    const EVENT *events[3] = {missing, named, zurich};
+    GroupNode *root;
+
+    CHECK(report_config_parse(&config, "city") == 0);
+    root = report_build(events, 3, &config);
+    CHECK(root != NULL && root->children_count == 3);
+    if (root != NULL && root->children_count == 3)
+    {
+        /* The real "no city" is an ordinary value, sorted with the others */
+        CHECK_STREQ(root->children[0]->name, "no city");
+        CHECK(!root->children[0]->is_missing);
+        CHECK(root->children[0]->events_count == 1);
+        CHECK_STREQ(root->children[1]->name, "Zurich");
+        /* Only the event without a city is in the missing group, last */
+        CHECK_STREQ(root->children[2]->name, "no city");
+        CHECK(root->children[2]->is_missing);
+        CHECK(root->children[2]->events_count == 1);
+    }
+
+    report_free(root);
+    report_config_free(&config);
+    event_destroy(named);
+    event_destroy(missing);
+    event_destroy(zurich);
+}
+
 static void test_hierarchy_matches_user_stories(void)
 {
     ReportConfig config = {0};
@@ -161,10 +255,10 @@ static void test_hierarchy_matches_user_stories(void)
     CHECK(find_child(privacy, "Germany") != NULL);
     CHECK(find_child(find_child(privacy, "Germany"), "Berlin") != NULL);
 
-    unknown_series = find_child(year, "unknown");
+    unknown_series = find_child(year, "no series");
     CHECK(unknown_series != NULL && unknown_series->events_count == 1);
     CHECK(find_child(unknown_series, "untagged") != NULL);
-    CHECK(find_child(find_child(unknown_series, "untagged"), "unknown") != NULL);
+    CHECK(find_child(find_child(unknown_series, "untagged"), "no country") != NULL);
 
     privacy = find_child(llw_node, "privacy");
     {
@@ -201,8 +295,8 @@ static void test_values_are_normalized(void)
     /* Smallest spelling wins, regardless of insertion order */
     CHECK(find_child(root, "GERMANY") != NULL);
     CHECK(find_child(root, "GERMANY")->events_count == 3);
-    /* Blank strings count as unknown */
-    CHECK(find_child(root, "unknown") != NULL);
+    /* Blank strings count as missing */
+    CHECK(find_child(root, "no country") != NULL);
     /* Same tag with different spelling counts once */
     CHECK(find_child(find_child(root, "GERMANY"), "Privacy") != NULL);
     CHECK(find_child(find_child(root, "GERMANY"), "Privacy")->events_count == 1);
@@ -227,7 +321,7 @@ static void test_country_codes_are_not_grouped_as_tags(void)
 
     event_add_tag(with_other_tag, "xk");
     event_add_tag(with_other_tag, "conference");
-    event_add_tag(country_tags_only, "US");
+    event_add_tag(country_tags_only, "XK");
     event_add_tag(unknown_code_tag, "zz");
 
     CHECK(report_config_parse(&config, "tag,country") == 0);
@@ -236,7 +330,7 @@ static void test_country_codes_are_not_grouped_as_tags(void)
     if (root != NULL)
     {
         CHECK(find_child(root, "xk") == NULL);
-        CHECK(find_child(root, "US") == NULL);
+        CHECK(find_child(root, "XK") == NULL);
         CHECK(find_child(root, "conference") != NULL);
         CHECK(find_child(root, "zz") != NULL);
 
@@ -313,7 +407,7 @@ static void test_output_order_is_deterministic(void)
         CHECK(root != NULL && root->children_count == 3);
         CHECK_STREQ(root->children[0]->name, "Belgium");
         CHECK_STREQ(root->children[1]->name, "spain");
-        CHECK_STREQ(root->children[2]->name, "unknown");
+        CHECK_STREQ(root->children[2]->name, "no country");
         report_free(root);
     }
 
@@ -370,7 +464,7 @@ static void test_news_report(void)
     CHECK(root->events_count == 4);
     CHECK(root->children_count == 2);
     CHECK_STREQ(root->children[0]->name, "2026");
-    CHECK_STREQ(root->children[1]->name, "unknown");
+    CHECK_STREQ(root->children[1]->name, "no year");
 
     year = find_child(root, "2026");
     CHECK(year != NULL && year->events_count == 3);
@@ -390,7 +484,7 @@ static void test_news_report(void)
     CHECK(find_child(newsletter, "Ana")->events_count == 2);
     CHECK(find_child(find_child(year, "untagged"), NEWS_DEFAULT_AUTHOR) != NULL);
 
-    CHECK(find_child(find_child(find_child(root, "unknown"), "podcast"), "Matthias") != NULL);
+    CHECK(find_child(find_child(find_child(root, "no year"), "podcast"), "Matthias") != NULL);
 
     report_free(root);
     report_config_free(&config);
@@ -599,9 +693,63 @@ static void test_news_are_not_grouped(void)
     news_destroy(b);
 }
 
+static void test_country_codes_are_decoded_whatever_the_case(void)
+{
+    ReportConfig config = {0};
+    EVENT *upper = make_event(1, 1, "event-upper", NULL, "DE", NULL);
+    EVENT *lower = make_event(1, 2, "event-lower", NULL, "de", NULL);
+    EVENT *spaced = make_event(1, 3, "event-spaced", NULL, " De ", NULL);
+    EVENT *named = make_event(1, 4, "event-named", NULL, "France", NULL);
+    EVENT *blank = make_event(1, 5, "event-blank", NULL, "  ", NULL);
+    const EVENT *events[5] = {upper, lower, spaced, named, blank};
+    GroupNode *root;
+
+    CHECK(report_config_parse(&config, "country") == 0);
+    root = report_build(events, 5, &config);
+    CHECK(root != NULL);
+    CHECK(root->children_count == 3);
+    CHECK(find_child(root, "Germany") != NULL);
+    CHECK(find_child(root, "Germany")->events_count == 3);
+    /* Full names are not looked up as codes */
+    CHECK(find_child(root, "France") != NULL);
+    CHECK(find_child(root, "no country") != NULL);
+
+    report_free(root);
+    report_config_free(&config);
+    event_destroy(upper);
+    event_destroy(lower);
+    event_destroy(spaced);
+    event_destroy(named);
+    event_destroy(blank);
+}
+
+static void test_config_parse_replaces_and_keeps_on_error(void)
+{
+    ReportConfig config = {0};
+
+    CHECK(report_config_set_news_tags(&config, "newsletter,podcast") == 0);
+    CHECK(report_config_parse(&config, "year,tag") == 0);
+
+    /* A second list replaces the first (the old one is freed) */
+    CHECK(report_config_parse(&config, "series") == 0);
+    CHECK(config.count == 1);
+    CHECK(config.dimensions[0] == GROUP_SERIES);
+
+    /* A rejected list leaves the dimensions and the news tags alone */
+    CHECK(report_config_parse(&config, "series,not-a-dimension") == -1);
+    CHECK(config.count == 1);
+    CHECK(config.dimensions != NULL && config.dimensions[0] == GROUP_SERIES);
+    CHECK(config.news_tags_count == 2);
+
+    report_config_free(&config);
+}
+
 int main(void)
 {
     test_config_parse();
+    test_dimension_list_matches_parser();
+    test_missing_fields_get_their_own_group();
+    test_real_value_named_like_a_missing_group();
     test_hierarchy_matches_user_stories();
     test_values_are_normalized();
     test_country_codes_are_not_grouped_as_tags();
@@ -613,5 +761,7 @@ int main(void)
     test_grouped_series_count_once_per_edition();
     test_without_grouped_series_every_event_counts();
     test_news_are_not_grouped();
+    test_country_codes_are_decoded_whatever_the_case();
+    test_config_parse_replaces_and_keeps_on_error();
     return test_summary("unit/report");
 }

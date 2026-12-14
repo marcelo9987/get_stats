@@ -131,6 +131,32 @@ static void test_print_shows_author_and_tags(void)
     news_destroy(article);
 }
 
+static void test_missing_language_does_not_crash(void)
+{
+    NEWS *article = news_create();
+    const date when = {.year = 2026, .month = 4, .day = 1};
+    FILE *output = tmpfile();
+
+    news_set_identifier(article, "news-20260401-nolang");
+    news_set_date(article, &when);
+
+    CHECK(news_get_language(article) == LANG_UNKNOWN);
+
+    NEWS *copy = news_clone(article);
+    CHECK(copy != NULL);
+    CHECK(news_get_language(copy) == LANG_UNKNOWN);
+
+    CHECK(output != NULL);
+    if (output != NULL)
+    {
+        CHECK(news_print(article, output) == 1);
+        fclose(output);
+    }
+
+    news_destroy(copy);
+    news_destroy(article);
+}
+
 int main(void)
 {
     test_null_arguments();
@@ -138,5 +164,6 @@ int main(void)
     test_content_types_are_stored_as_tags();
     test_clone_is_independent();
     test_print_shows_author_and_tags();
+    test_missing_language_does_not_crash();
     return test_summary("unit/news");
 }

@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
 
 static const char *LLW_EVENT =
@@ -66,6 +67,13 @@ static const char *BONN_MEETING =
     "<tags><tag key=\"meeting\"/></tags>\n"
     "</event></eventset>\n";
 
+/* Old event files often lack <series>, <country> and <city> */
+static const char *LEGACY_EVENT =
+    "<?xml version=\"1.0\"?>\n"
+    "<eventset><event>\n"
+    "<tags><tag key=\"community\"/></tags>\n"
+    "</event></eventset>\n";
+
 static int write_file(const char *path, const char *contents)
 {
     FILE *file = fopen(path, "w");
@@ -96,7 +104,12 @@ static void remove_tree(const char *path)
     }
 }
 
-static char *run_tool(char *const argv[], const char *cwd, int *exit_code)
+/*
+ * Runs the tool in CWD and returns what it printed. With MERGE_STDERR the
+ * result holds stderr too, so a check passes wherever the tool prints.
+ */
+static char *run_tool_output(char *const argv[], const char *cwd, int *exit_code,
+                             const int merge_stderr)
 {
     int pipe_fds[2];
     pid_t pid;
@@ -127,6 +140,10 @@ static char *run_tool(char *const argv[], const char *cwd, int *exit_code)
             _exit(126);
         }
         if (dup2(pipe_fds[1], STDOUT_FILENO) < 0)
+        {
+            _exit(126);
+        }
+        if (merge_stderr && dup2(pipe_fds[1], STDERR_FILENO) < 0)
         {
             _exit(126);
         }
@@ -183,6 +200,16 @@ static char *run_tool(char *const argv[], const char *cwd, int *exit_code)
     return output;
 }
 
+static char *run_tool(char *const argv[], const char *cwd, int *exit_code)
+{
+    return run_tool_output(argv, cwd, exit_code, 0);
+}
+
+static char *run_tool_with_stderr(char *const argv[], const char *cwd, int *exit_code)
+{
+    return run_tool_output(argv, cwd, exit_code, 1);
+}
+
 static int build_site(const char *root)
 {
     char path[512];
@@ -203,6 +230,11 @@ static int build_site(const char *root)
         return 0;
     }
     snprintf(path, sizeof path, "%s/fsfe.org/events/2025", root);
+    if (!make_directory(path))
+    {
+        return 0;
+    }
+    snprintf(path, sizeof path, "%s/fsfe.org/events/2014", root);
     if (!make_directory(path))
     {
         return 0;
@@ -239,6 +271,16 @@ static int build_site(const char *root)
         return 0;
     }
     snprintf(path, sizeof path, "%s/fsfe.org/events/2025/event-20250110-old.en.xml", root);
+    if (!write_file(path, OLD_EVENT))
+    {
+        return 0;
+    }
+    snprintf(path, sizeof path, "%s/fsfe.org/events/2014/event-20140110-legacy.en.xml", root);
+    if (!write_file(path, LEGACY_EVENT))
+    {
+        return 0;
+    }
+    snprintf(path, sizeof path, "%s/fsfe.org/events/2014/event-20140220-other.en.xml", root);
     if (!write_file(path, OLD_EVENT))
     {
         return 0;
@@ -464,6 +506,120 @@ static void test_event_report_follows_the_stories(const char *binary, const char
     free(output);
 }
 
+static void test_events_with_missing_fields_are_grouped(const char *binary, const char *root)
+{
+    char directory[512];
+    char *output;
+    int exit_code = -1;
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {
+        (char *) binary,
+        "-d",
+        directory,
+        "-b",
+        "2014-01-01",
+        "-e",
+        "2014-12-31",
+        "-E",
+        "-g",
+        "series,country,city",
+        NULL,
+    };
+
+    output = run_tool(argv, root, &exit_code);
+    CHECK(output != NULL);
+    CHECK(exit_code == 0);
+    if (output == NULL)
+    {
+        return;
+    }
+
+    /* The legacy event is counted, not dropped */
+    CHECK(strstr(output, "Total events: 2\n") != NULL);
+    CHECK(strstr(output,
+                 "old-2025: 1 event\n"
+                 "    Spain: 1 event\n"
+                 "        Vigo: 1 event\n"
+                 "no series: 1 event\n"
+                 "    no country: 1 event\n"
+                 "        no city: 1 event\n") != NULL);
+    free(output);
+}
+
+/*
+ * A site with events on both sides of the default range limits:
+ * 1984 and 1985, next year and the year after.
+ */
+static int build_default_range_site(const char *root, int next_year)
+{
+    const int years[] = {1984, 1985, next_year, next_year + 1};
+    const char *days[] = {"1231", "0101", "1231", "0101"};
+    char path[512];
+
+    snprintf(path, sizeof path, "%s/fsfe.org", root);
+    if (!make_directory(path))
+    {
+        return 0;
+    }
+    snprintf(path, sizeof path, "%s/fsfe.org/events", root);
+    if (!make_directory(path))
+    {
+        return 0;
+    }
+
+    for (size_t i = 0; i < sizeof(years) / sizeof(years[0]); i++)
+    {
+        snprintf(path, sizeof path, "%s/fsfe.org/events/%d", root, years[i]);
+        if (!make_directory(path))
+        {
+            return 0;
+        }
+        snprintf(path, sizeof path, "%s/fsfe.org/events/%d/event-%d%s-edge.en.xml",
+                 root, years[i], years[i], days[i]);
+        if (!write_file(path, OLD_EVENT))
+        {
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+static void test_default_range_is_1985_to_end_of_next_year(const char *binary)
+{
+    char root[] = "/tmp/get_stats_range_XXXXXX";
+    char directory[512];
+    char expected[64];
+    int exit_code = -1;
+    const time_t now = time(NULL);
+    struct tm local;
+
+    CHECK(now != (time_t) -1 && localtime_r(&now, &local) != NULL);
+    const int next_year = local.tm_year + 1900 + 1;
+
+    CHECK(mkdtemp(root) != NULL);
+    CHECK(build_default_range_site(root, next_year));
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {(char *) binary, "-d", directory, "-E", "-g", "year", NULL};
+    char *output = run_tool(argv, root, &exit_code);
+
+    CHECK(output != NULL);
+    CHECK(exit_code == 0);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Total events: 2\n") != NULL);
+        CHECK(strstr(output, "1985: 1 event\n") != NULL);
+        CHECK(strstr(output, "1984") == NULL);
+        snprintf(expected, sizeof expected, "%d: 1 event\n", next_year);
+        CHECK(strstr(output, expected) != NULL);
+        snprintf(expected, sizeof expected, "%d:", next_year + 1);
+        CHECK(strstr(output, expected) == NULL);
+        free(output);
+    }
+
+    remove_tree(root);
+}
+
 static void test_news_scan_does_not_inflate_events(const char *binary, const char *root)
 {
     char directory[512];
@@ -542,26 +698,376 @@ static void test_news_report_follows_the_stories(const char *binary, const char 
     CHECK(strstr(news, "Ana: 1 news\n") != NULL);
     CHECK(strstr(news, "FSFE Team: 1 news\n") != NULL);
     /* Series does not exist for news and is skipped */
-    CHECK(strstr(news, "unknown") == NULL);
+    CHECK(strstr(news, "no series") == NULL);
     CHECK(strstr(news, "llw-2026") == NULL);
 
     free(output);
 }
 
-static void test_missing_directory_fails(const char *binary, const char *root)
+/* Runs the 2026 event report by year from cwd; DIRECTORY NULL leaves -d out. */
+static char *run_with_directory(const char *binary, const char *cwd,
+                                const char *directory, int *exit_code)
 {
-    int exit_code = -1;
     char *argv[] = {
         (char *) binary,
+        "-b",
+        "2026-01-01",
+        "-e",
+        "2026-12-31",
         "-E",
         "-g",
         "year",
+        directory != NULL ? "-d" : NULL,
+        (char *) directory,
         NULL,
     };
+
+    return run_tool(argv, cwd, exit_code);
+}
+
+static void test_directory_defaults_to_working_directory(const char *binary, const char *root)
+{
+    int exit_code = -1;
+    char *output = run_with_directory(binary, root, NULL, &exit_code);
+
+    CHECK(output != NULL);
+    CHECK(exit_code == 0);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Total events: 2\n") != NULL);
+        free(output);
+    }
+}
+
+static void test_directory_without_trailing_slash(const char *binary, const char *root)
+{
+    char cwd[512];
+    int exit_code = -1;
+    char *output;
+
+    /* Run from a folder without fsfe.org/ so only -d can find the site */
+    snprintf(cwd, sizeof cwd, "%s/fsfe.org", root);
+    output = run_with_directory(binary, cwd, root, &exit_code);
+
+    CHECK(output != NULL);
+    CHECK(exit_code == 0);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Total events: 2\n") != NULL);
+        free(output);
+    }
+}
+
+static void test_directory_without_website_fails(const char *binary, const char *root)
+{
+    char directory[512];
+    int exit_code = -1;
+    char *output;
+
+    /* fsfe.org itself has no fsfe.org folder inside */
+    snprintf(directory, sizeof directory, "%s/fsfe.org", root);
+    output = run_with_directory(binary, root, directory, &exit_code);
+
+    CHECK(exit_code != 0 && exit_code != 126 && exit_code != 127);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Event Report") == NULL);
+        free(output);
+    }
+}
+
+static void test_invalid_date_fails(const char *binary, const char *root)
+{
+    /* Each must be refused whole, never read in part */
+    const char *invalid[] = {"2026-13-01", "2025-02-31", "2025-02-29", "2026-04-31", "2025abc",
+                             "", " 2025", "+2025", "99999999999", "2025-", "2025-03-",
+                             "2027 -e 2012"};
+    char directory[512];
+
+    snprintf(directory, sizeof directory, "%s/", root);
+    for (size_t i = 0; i < sizeof invalid / sizeof invalid[0]; i++)
+    {
+        int exit_code = -1;
+        char *argv[] = {(char *) binary, "-d", directory, "-E", "-g", "year",
+                        "-b", (char *) invalid[i], NULL};
+        char *output = run_tool_with_stderr(argv, root, &exit_code);
+
+        CHECK(exit_code != 0 && exit_code != 126 && exit_code != 127);
+        if (output != NULL)
+        {
+            CHECK(strstr(output, "Event Report") == NULL);
+            CHECK(strstr(output, "invalid date") != NULL);
+            free(output);
+        }
+    }
+}
+
+static void test_reversed_range_is_explained(const char *binary, const char *root)
+{
+    char directory[512];
+    int exit_code = -1;
+
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {(char *) binary, "-d", directory, "-E", "-g", "year",
+                    "-b", "2027", "-e", "2012", NULL};
+    char *output = run_tool_with_stderr(argv, root, &exit_code);
+
+    CHECK(exit_code != 0 && exit_code != 126 && exit_code != 127);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Event Report") == NULL);
+        CHECK(strstr(output, "Error: the end date (2012) is before the begin date (2027).\n") != NULL);
+        free(output);
+    }
+}
+
+/* The order of -b and -e does not matter; stdout holds the report alone. */
+static void test_date_options_in_any_order(const char *binary, const char *root)
+{
+    char directory[512];
+    int exit_code = -1;
+
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *end_first[] = {(char *) binary, "-d", directory, "-E", "-g", "year",
+                         "-e", "2026", "-b", "2025", NULL};
+    char *begin_first[] = {(char *) binary, "-d", directory, "-E", "-g", "year",
+                           "-b", "2025", "-e", "2026", NULL};
+    char *first = run_tool(end_first, root, &exit_code);
+    CHECK(exit_code == 0);
+    char *second = run_tool(begin_first, root, &exit_code);
+    CHECK(exit_code == 0);
+
+    CHECK(first != NULL && second != NULL);
+    if (first != NULL && second != NULL)
+    {
+        CHECK_STREQ(first, second);
+        CHECK(strncmp(first, "\n=== Event Report ===\n", 22) == 0);
+        CHECK(strstr(first, "Found fsfe.org") == NULL);
+        /* 2014 is outside the range */
+        CHECK(strstr(first, "2014") == NULL);
+    }
+    free(first);
+    free(second);
+}
+
+static void test_missing_group_option_fails(const char *binary, const char *root)
+{
+    char directory[512];
+    int exit_code = -1;
+
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {(char *) binary, "-d", directory, "-E", NULL};
     char *output = run_tool(argv, root, &exit_code);
 
-    CHECK(exit_code != 0);
-    free(output);
+    CHECK(exit_code != 0 && exit_code != 126 && exit_code != 127);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Event Report") == NULL);
+        free(output);
+    }
+}
+
+static const char *VALID_NEWS =
+    "<?xml version=\"1.0\"?>\n"
+    "<html><author id=\"Ana\"/><tags><tag key=\"newsletter\"/></tags></html>\n";
+
+static const char *OLD_FORMAT_NEWS =
+    "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n"
+    "<newsset><version>1</version>\n"
+    "<news date=\"2026-04-02\"><title>Old format</title><body><p>Text</p></body></news>\n"
+    "</newsset>\n";
+
+/*
+ * 2026: 1 valid event and 1 valid news item per format, plus files that
+ * are skipped on purpose (a standalone page, a PDF). With PROBLEMS, also
+ * content files that cannot be used: 2 malformed events, 1 malformed
+ * news item and 1 event whose name has a mistyped date.
+ */
+static int build_skip_site(const char *root, const int problems)
+{
+    const char *directories[] = {"fsfe.org", "fsfe.org/events", "fsfe.org/events/2026",
+                                 "fsfe.org/news", "fsfe.org/news/2026"};
+    const struct
+    {
+        const char *name;
+        const char *contents;
+        int         problem;
+    } files[] = {
+        {"events/2026/event-20260315-llw.en.xml", LLW_EVENT, 0},
+        {"events/2026/picnic.en.xhtml", "<?xml version=\"1.0\"?>\n<html/>\n", 0},
+        {"events/2026/flyer.pdf", "%PDF-1.4\n", 0},
+        {"events/2026/event-20260316-root.en.xml", "<?xml version=\"1.0\"?>\n<wrongroot/>\n", 1},
+        {"events/2026/event-20260317-text.en.xml", "this is not xml\n", 1},
+        {"events/2026/event-2026030-typo.en.xml", SUMMIT_EVENT, 1},
+        {"news/2026/news-20260401-current.en.xhtml", VALID_NEWS, 0},
+        {"news/2026/news-20260402-old.en.xml", OLD_FORMAT_NEWS, 0},
+        {"news/2026/news-20260403-root.en.xhtml", "<?xml version=\"1.0\"?>\n<htm/>\n", 1},
+    };
+    char path[512];
+
+    for (size_t i = 0; i < sizeof directories / sizeof directories[0]; i++)
+    {
+        snprintf(path, sizeof path, "%s/%s", root, directories[i]);
+        if (!make_directory(path))
+        {
+            return 0;
+        }
+    }
+    for (size_t i = 0; i < sizeof files / sizeof files[0]; i++)
+    {
+        if (files[i].problem && !problems)
+        {
+            continue;
+        }
+        snprintf(path, sizeof path, "%s/fsfe.org/%s", root, files[i].name);
+        if (!write_file(path, files[i].contents))
+        {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static void test_unreadable_content_is_summarised(const char *binary)
+{
+    char root[] = "/tmp/get_stats_skipped_XXXXXX";
+    char directory[512];
+    int exit_code = -1;
+
+    CHECK(mkdtemp(root) != NULL);
+    CHECK(build_skip_site(root, 1));
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {(char *) binary, "-d", directory, "-E", "-N", "-g", "year",
+                    "-b", "2026", "-e", "2026", NULL};
+
+    /* stdout: the report only, never the summary */
+    char *report = run_tool(argv, root, &exit_code);
+    CHECK(report != NULL);
+    /* Unreadable files are left out, not fatal */
+    CHECK(exit_code == 0);
+    if (report != NULL)
+    {
+        CHECK(strstr(report, "Total events: 1\n") != NULL);
+        /* Old <newsset> news count like current ones */
+        CHECK(strstr(report, "Total news: 2\n") != NULL);
+        CHECK(strstr(report, "could not be read") == NULL);
+        free(report);
+    }
+
+    /* stderr: one summary for the run, by reason, with the files named */
+    char *output = run_tool_with_stderr(argv, root, &exit_code);
+    CHECK(output != NULL);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "4 content files could not be read") != NULL);
+        CHECK(strstr(output, "no valid date in the file name (1):\n"
+                             "    fsfe.org/events/2026/event-2026030-typo.en.xml\n") != NULL);
+        CHECK(strstr(output, "malformed XML or unexpected structure (3):\n") != NULL);
+        CHECK(strstr(output, "    fsfe.org/events/2026/event-20260316-root.en.xml\n") != NULL);
+        CHECK(strstr(output, "    fsfe.org/events/2026/event-20260317-text.en.xml\n") != NULL);
+        CHECK(strstr(output, "    fsfe.org/news/2026/news-20260403-root.en.xhtml\n") != NULL);
+        CHECK(strstr(output, "Details in ") != NULL);
+        /* Expected skips stay out of the summary */
+        CHECK(strstr(output, "picnic") == NULL);
+        CHECK(strstr(output, "flyer.pdf") == NULL);
+        /* Not a terminal: no colour codes */
+        CHECK(strchr(output, '\033') == NULL);
+        free(output);
+    }
+
+    remove_tree(root);
+}
+
+/* Returns the contents of PATH (caller frees), or NULL if it cannot be read. */
+static char *read_text_file(const char *path)
+{
+    FILE *file = fopen(path, "r");
+    char *text = NULL;
+    size_t size = 0;
+    FILE *buffer;
+
+    if (file == NULL)
+    {
+        return NULL;
+    }
+    buffer = open_memstream(&text, &size);
+    if (buffer != NULL)
+    {
+        int c;
+        while ((c = fgetc(file)) != EOF)
+        {
+            fputc(c, buffer);
+        }
+        fclose(buffer);
+    }
+    fclose(file);
+    return text;
+}
+
+static void test_tag_without_key_names_the_file(const char *binary)
+{
+    char root[] = "/tmp/get_stats_tagkey_XXXXXX";
+    char path[576];
+    char directory[512];
+    int exit_code = -1;
+
+    CHECK(mkdtemp(root) != NULL);
+    const char *directories[] = {"fsfe.org", "fsfe.org/events", "fsfe.org/events/2026"};
+    for (size_t i = 0; i < sizeof directories / sizeof directories[0]; i++)
+    {
+        snprintf(path, sizeof path, "%s/%s", root, directories[i]);
+        CHECK(make_directory(path));
+    }
+    snprintf(path, sizeof path, "%s/fsfe.org/events/2026/event-20260102-nokey.en.xml", root);
+    CHECK(write_file(path, "<?xml version=\"1.0\"?>\n"
+                           "<eventset><event><tags><tag/></tags></event></eventset>\n"));
+
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {(char *) binary, "-d", directory, "-E", "-g", "year",
+                    "-b", "2026", "-e", "2026", NULL};
+    free(run_tool_with_stderr(argv, root, &exit_code));
+    CHECK(exit_code == 0);
+
+    snprintf(path, sizeof path, "%s/data.log", root);
+    char *log = read_text_file(path);
+    CHECK(log != NULL);
+    if (log != NULL)
+    {
+        CHECK(strstr(log, "Tag key is NULL in file: ") != NULL);
+        CHECK(strstr(log, "/event-20260102-nokey.en.xml\n") != NULL);
+        CHECK(strstr(log, "(null)") == NULL);
+        free(log);
+    }
+
+    remove_tree(root);
+}
+
+static void test_expected_skips_give_no_summary(const char *binary)
+{
+    char root[] = "/tmp/get_stats_wellformed_XXXXXX";
+    char directory[512];
+    int exit_code = -1;
+
+    CHECK(mkdtemp(root) != NULL);
+    CHECK(build_skip_site(root, 0));
+    snprintf(directory, sizeof directory, "%s/", root);
+    char *argv[] = {(char *) binary, "-d", directory, "-E", "-N", "-g", "year",
+                    "-b", "2026", "-e", "2026", NULL};
+    char *output = run_tool_with_stderr(argv, root, &exit_code);
+
+    CHECK(output != NULL);
+    CHECK(exit_code == 0);
+    if (output != NULL)
+    {
+        CHECK(strstr(output, "Total events: 1\n") != NULL);
+        CHECK(strstr(output, "Total news: 2\n") != NULL);
+        /* A standalone page and a PDF are not problems */
+        CHECK(strstr(output, "could not be read") == NULL);
+        CHECK(strstr(output, "Warning") == NULL);
+        free(output);
+    }
+
+    remove_tree(root);
 }
 
 int main(int argc, char **argv)
@@ -578,9 +1084,20 @@ int main(int argc, char **argv)
     CHECK(mkdtemp(root) != NULL);
     CHECK(build_site(root));
     test_event_report_follows_the_stories(argv[1], root);
+    test_events_with_missing_fields_are_grouped(argv[1], root);
     test_news_scan_does_not_inflate_events(argv[1], root);
     test_news_report_follows_the_stories(argv[1], root);
-    test_missing_directory_fails(argv[1], root);
+    test_directory_defaults_to_working_directory(argv[1], root);
+    test_directory_without_trailing_slash(argv[1], root);
+    test_directory_without_website_fails(argv[1], root);
+    test_default_range_is_1985_to_end_of_next_year(argv[1]);
+    test_invalid_date_fails(argv[1], root);
+    test_reversed_range_is_explained(argv[1], root);
+    test_date_options_in_any_order(argv[1], root);
+    test_missing_group_option_fails(argv[1], root);
+    test_expected_skips_give_no_summary(argv[1]);
+    test_tag_without_key_names_the_file(argv[1]);
+    test_unreadable_content_is_summarised(argv[1]);
     remove_tree(root);
 
     CHECK(mkdtemp(grouped_root) != NULL);

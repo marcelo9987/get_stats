@@ -1,6 +1,6 @@
 #    SPDX-License-Identifier: GPL-3.0-or-later
 #    SPDX-FileCopyrightText: 2026 FSFE, Marcelo F.M.
-cmake_minimum_required(VERSION 3.31)
+cmake_minimum_required(VERSION 3.25)
 project(get_stats C)
 
 set(CMAKE_C_STANDARD 11)

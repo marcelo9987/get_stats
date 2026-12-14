@@ -58,7 +58,7 @@ static char *cfg_trim(const char *str)
     temp_len --;
 
   /* copy portion of string to new string */
-  tstr = (char *)malloc(temp_len + 1);
+  tstr = (char *)cfg_malloc(temp_len + 1);
   tstr[temp_len] = '\0';
   memcpy(tstr,temp,temp_len);
 

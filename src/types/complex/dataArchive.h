@@ -27,10 +27,36 @@
 #include "types/complex/vectors/eventVector.h"
 #include "types/complex/vectors/newsVector.h"
 
+/*
+ * Why a content file (an event or news file) was left out. Files that
+ * are not content (standalone pages, attachments, hidden files) are
+ * skipped on purpose and are not counted here.
+ */
+typedef enum
+{
+    SKIP_BAD_DATE,        /* "event-"/"news-" name without a valid date */
+    SKIP_BAD_NAME,        /* no language code, or path or name too long */
+    SKIP_MALFORMED_XML,   /* not well-formed XML, or unexpected structure */
+    SKIP_INVALID_CONTENT, /* well-formed, but a value could not be used */
+    SKIP_INTERNAL_ERROR,  /* not the file's fault: memory, storage */
+    SKIP_REASON_COUNT
+} SkipReason;
+
+/* Files kept by name for each reason, to show in the summary */
+#define SKIP_EXAMPLES 5
+#define SKIP_PATH_SIZE 512
+
+typedef struct
+{
+    size_t count[SKIP_REASON_COUNT];
+    char   examples[SKIP_REASON_COUNT][SKIP_EXAMPLES][SKIP_PATH_SIZE];
+} SkipReport;
+
 typedef struct
 {
     NEWS_VECTOR *news_vector;
     EVENT_VECTOR *event_vector;
+    SkipReport skipped; /* content files left out, over every directory */
 } DataArchive;
 
 

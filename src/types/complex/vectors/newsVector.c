@@ -149,7 +149,7 @@ int news_vector_push(NEWS_VECTOR *vector, const NEWS *news)
     return 0;
 }
 
-bool news_vector_contains(const NEWS_VECTOR *vector, const char *identifier)
+bool news_vector_find(const NEWS_VECTOR *vector, const char *identifier, size_t *index)
 {
     if (vector == NULL || identifier == NULL)
     {
@@ -161,10 +161,37 @@ bool news_vector_contains(const NEWS_VECTOR *vector, const char *identifier)
         const char *stored = news_get_identifier(vector->data[i]);
         if (stored != NULL && strcmp(stored, identifier) == 0)
         {
+            if (index != NULL)
+            {
+                *index = i;
+            }
             return true;
         }
     }
     return false;
+}
+
+bool news_vector_contains(const NEWS_VECTOR *vector, const char *identifier)
+{
+    return news_vector_find(vector, identifier, NULL);
+}
+
+int news_vector_replace_at(NEWS_VECTOR *vector, size_t index, const NEWS *news)
+{
+    if (vector == NULL || news == NULL || index >= vector->size)
+    {
+        return 1;
+    }
+
+    NEWS *copy = news_clone(news);
+    if (copy == NULL)
+    {
+        return 1;
+    }
+
+    news_destroy(vector->data[index]);
+    vector->data[index] = copy;
+    return 0;
 }
 
 const NEWS *news_vector_at(const NEWS_VECTOR *vector, size_t index)

@@ -34,5 +34,15 @@ int event_vector_create(EVENT_VECTOR **out, size_t initial_capacity);
 void event_vector_destroy(EVENT_VECTOR *vector);
 size_t event_vector_size(const EVENT_VECTOR *vector);
 int event_vector_push(EVENT_VECTOR *vector, const EVENT *event, bool deduplicate);
+/**
+ * Looks up the event with IDENTIFIER. When found, stores its position
+ * in *INDEX (if INDEX is not NULL) and returns true.
+ */
+bool event_vector_find(const EVENT_VECTOR *vector, const char *identifier, size_t *index);
+/**
+ * Replaces the event at INDEX with a copy of EVENT.
+ * @return 0 on success, -1 on error (the stored event is then unchanged).
+ */
+int event_vector_replace_at(EVENT_VECTOR *vector, size_t index, const EVENT *event);
 const EVENT *event_vector_at(const EVENT_VECTOR *vector, size_t index);
 EVENT *event_vector_clone_at(const EVENT_VECTOR *vector, size_t index);
